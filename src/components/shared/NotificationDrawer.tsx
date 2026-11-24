@@ -1,5 +1,8 @@
-import { useEffect, useState } from 'react'
-import { collection, query, where, onSnapshot, updateDoc, doc, arrayUnion } from 'firebase/firestore'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  collection, query, where, onSnapshot, updateDoc, doc, arrayUnion, orderBy, limit, startAfter, getDocs,
+  type QueryDocumentSnapshot, type DocumentData,
+} from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { markTeacherNotificationsRead } from '@/lib/classHunting'
 import { SystemNotification } from '@/types'
@@ -9,6 +12,17 @@ import {
 } from 'lucide-react'
 import { toast } from '@/stores/toastStore'
 import { useL } from '@/stores/languageStore'
+
+/**
+ * Chỉ nghe thời gian thực các thông báo MỚI NHẤT. Trước đây mỗi lần gia sư mở app,
+ * chuông tải lại toàn bộ thông báo từ trước tới nay (~1.000 và tăng theo mỗi lớp săn),
+ * là nguồn đọc Firestore lớn nhất. Thông báo cũ chỉ tải khi bấm "Xem thông báo cũ hơn".
+ */
+const PAGE_SIZE = 30
+
+function byNewest(a: SystemNotification, b: SystemNotification) {
+  return (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)
+}
 
 interface NotificationDrawerProps {
   targetType: 'teachers' | 'students' | 'managers'
@@ -35,32 +49,56 @@ const ICONS = {
 export function NotificationDrawer({ targetType, targetId }: NotificationDrawerProps) {
   const L = useL()
   const [isOpen, setIsOpen] = useState(false)
-  const [notifications, setNotifications] = useState<SystemNotification[]>([])
+  const [latest, setLatest] = useState<SystemNotification[]>([])
+  const [older, setOlder] = useState<SystemNotification[]>([])
+  const [hasOlder, setHasOlder] = useState(false)
+  const [loadingOlder, setLoadingOlder] = useState(false)
   const [loading, setLoading] = useState(true)
+  // Con trỏ trang: thông báo cũ nhất đang có, để "Xem cũ hơn" đọc tiếp từ đó.
+  const latestCursorRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null)
+  const olderCursorRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null)
+  const latestRef = useRef<SystemNotification[]>([])
+  const olderLoadedRef = useRef(false)
 
-  // Fetch notifications for target
   useEffect(() => {
+    setLatest([])
+    setOlder([])
+    setHasOlder(false)
+    latestCursorRef.current = null
+    olderCursorRef.current = null
+    latestRef.current = []
+    olderLoadedRef.current = false
     if (!targetId) {
       setLoading(false)
       return
     }
+    setLoading(true)
 
     const q = query(
       collection(db, 'notifications'),
-      where('targetType', '==', targetType)
+      where('targetType', '==', targetType),
+      orderBy('createdAt', 'desc'),
+      limit(PAGE_SIZE),
     )
 
     const unsub = onSnapshot(q, (snap) => {
-      const list = snap.docs
-        .map(d => ({ id: d.id, ...d.data() } as SystemNotification))
-        .filter(n => !Array.isArray(n.targetIds) || n.targetIds.length === 0 || n.targetIds.includes(targetId))
-        // sort by createdAt desc
-        .sort((a, b) => {
-          const tA = a.createdAt?.toMillis() || 0
-          const tB = b.createdAt?.toMillis() || 0
-          return tB - tA
-        })
-      setNotifications(list)
+      const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as SystemNotification))
+      // Đã mở danh sách cũ: thông báo bị đẩy khỏi nhóm mới nhất (vì có thông báo mới)
+      // phải giữ lại, nếu không nó rơi vào khe giữa hai trang và biến mất khỏi danh sách.
+      if (olderLoadedRef.current) {
+        const stillLatest = new Set(list.map((n) => n.id))
+        const dropped = latestRef.current.filter((n) => !stillLatest.has(n.id))
+        if (dropped.length > 0) {
+          setOlder((current) => {
+            const known = new Set(current.map((n) => n.id))
+            return [...dropped.filter((n) => !known.has(n.id)), ...current]
+          })
+        }
+      }
+      latestRef.current = list
+      latestCursorRef.current = snap.docs[snap.docs.length - 1] || null
+      if (!olderLoadedRef.current) setHasOlder(snap.docs.length === PAGE_SIZE)
+      setLatest(list)
       setLoading(false)
     }, (err) => {
       console.error('Error fetching notifications:', err)
@@ -70,7 +108,44 @@ export function NotificationDrawer({ targetType, targetId }: NotificationDrawerP
     return unsub
   }, [targetType, targetId])
 
+  const loadOlder = async () => {
+    const cursor = olderCursorRef.current || latestCursorRef.current
+    if (!cursor || loadingOlder) return
+    setLoadingOlder(true)
+    try {
+      const snap = await getDocs(query(
+        collection(db, 'notifications'),
+        where('targetType', '==', targetType),
+        orderBy('createdAt', 'desc'),
+        startAfter(cursor),
+        limit(PAGE_SIZE),
+      ))
+      olderLoadedRef.current = true
+      olderCursorRef.current = snap.docs[snap.docs.length - 1] || cursor
+      const page = snap.docs.map(d => ({ id: d.id, ...d.data() } as SystemNotification))
+      setOlder((current) => [...current, ...page])
+      setHasOlder(snap.docs.length === PAGE_SIZE)
+    } catch (err) {
+      console.error('Error loading older notifications:', err)
+      toast.error(L('Không tải được thông báo cũ, vui lòng thử lại', 'Could not load older notifications, please try again'))
+    } finally {
+      setLoadingOlder(false)
+    }
+  }
+
+  const notifications = useMemo(() => {
+    const byId = new Map<string, SystemNotification>()
+    for (const n of [...older, ...latest]) byId.set(n.id, n)
+    return Array.from(byId.values())
+      .filter(n => !Array.isArray(n.targetIds) || n.targetIds.length === 0 || n.targetIds.includes(targetId))
+      .sort(byNewest)
+  }, [latest, older, targetId])
+
   const unreadCount = notifications.filter(n => !n.readBy?.includes(targetId)).length
+  // Còn thông báo cũ chưa tải mà cái cũ nhất đang thấy vẫn chưa đọc -> có thể còn nữa.
+  const oldestShown = notifications[notifications.length - 1]
+  const unreadMayHaveMore = hasOlder && !!oldestShown && !oldestShown.readBy?.includes(targetId)
+  const unreadLabel = `${unreadCount}${unreadMayHaveMore ? '+' : ''}`
 
   const handleMarkAsRead = async (notifyId: string) => {
     try {
@@ -118,8 +193,8 @@ export function NotificationDrawer({ targetType, targetId }: NotificationDrawerP
       >
         <Bell className="w-5 h-5" />
         {unreadCount > 0 && (
-          <span className="absolute top-0 right-0 w-4.5 h-4.5 bg-rose-500 text-white text-[9px] font-black rounded-full flex items-center justify-center border-2 border-white shadow-sm animate-bounce">
-            {unreadCount}
+          <span className="absolute -top-0.5 -right-0.5 min-w-4.5 h-4.5 px-1 bg-rose-500 text-white text-[9px] font-black rounded-full flex items-center justify-center border-2 border-white shadow-sm animate-bounce">
+            {unreadLabel}
           </span>
         )}
       </button>
@@ -144,7 +219,7 @@ export function NotificationDrawer({ targetType, targetId }: NotificationDrawerP
             <h2 className="text-base font-bold text-slate-800">{L('Thông báo', 'Notifications')}</h2>
             {unreadCount > 0 && (
               <span className="bg-rose-100 text-rose-700 text-[10px] font-black px-2 py-0.5 rounded-full">
-                {unreadCount} {L('mới', 'new')}
+                {unreadLabel} {L('mới', 'new')}
               </span>
             )}
           </div>
@@ -217,6 +292,16 @@ export function NotificationDrawer({ targetType, targetId }: NotificationDrawerP
                 </div>
               )
             })
+          )}
+          {!loading && hasOlder && (
+            <button
+              type="button"
+              onClick={() => { void loadOlder() }}
+              disabled={loadingOlder}
+              className="w-full min-h-10 rounded-xl border border-dashed border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-indigo-300 hover:text-indigo-700 disabled:opacity-60"
+            >
+              {loadingOlder ? L('Đang tải…', 'Loading…') : L('Xem thông báo cũ hơn', 'Show older notifications')}
+            </button>
           )}
         </div>
       </div>

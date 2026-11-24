@@ -1,28 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { collection, getDocs, query, where } from 'firebase/firestore'
 import { AlertTriangle, Clock3, RefreshCw, Trophy } from 'lucide-react'
-import { db } from '@/lib/firebase'
-import { Teacher } from '@/types'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { useLanguageStore } from '@/stores/languageStore'
 import { getCurrentMonth } from '@/lib/constants'
 import { useAuthStore } from '@/stores/authStore'
-import { teacherDisplayName } from '@/lib/teacherDisplay'
 import { loadTeacherRanking, type TeacherRankingRow as RankingRow } from '@/lib/teacherRanking'
 import { getTeacherCountryOption } from '@/lib/teacherCountries'
 
-const AUTO_REFRESH_MS = 5 * 60 * 1000
-
-type PublishedLesson = {
-  teacherId?: string
-  teacherCode?: string
-  teacherName?: string
-  date?: string
-  minutes?: number
-  status?: string
-}
+// Máy chủ chỉ tính lại bảng xếp hạng mỗi 30 phút; hỏi lại máy chủ 10 phút/lần là đủ.
+const AUTO_REFRESH_MS = 10 * 60 * 1000
 
 function monthLabel(month: string, lang: 'vi' | 'en') {
   const date = new Date(`${month}-01T00:00:00`)
@@ -34,57 +22,6 @@ function rankingCountryLabel(country: string | undefined, lang: 'vi' | 'en') {
   if (!raw) return lang === 'vi' ? 'Chưa cập nhật quốc gia' : 'Country not updated'
   const option = getTeacherCountryOption(raw)
   return option ? (lang === 'vi' ? option.nameVi : option.nameEn) : raw
-}
-
-async function loadRankingFallback(month: string): Promise<RankingRow[]> {
-  const [lessonSnap, teacherSnap] = await Promise.all([
-    // Keep the existing rules-compatible query as a safety fallback. Production
-    // normally uses the bounded callable and reaches this path only if it is unavailable.
-    getDocs(query(
-      collection(db, 'publicLessons'),
-      where('status', '==', 'approved'),
-    )),
-    getDocs(collection(db, 'teachers')),
-  ])
-
-  const teachers = new Map<string, Teacher>()
-  teacherSnap.docs.forEach((docSnap) => {
-    teachers.set(docSnap.id, { id: docSnap.id, ...docSnap.data() } as Teacher)
-  })
-
-  const aggregates = new Map<string, RankingRow>()
-  lessonSnap.docs
-    .map((docSnap) => docSnap.data() as PublishedLesson)
-    .filter((lesson) => (lesson.date || '') >= `${month}-01`
-      && (lesson.date || '') <= `${month}-31`
-      && Number(lesson.minutes) > 0
-      && !!lesson.teacherId)
-    .forEach((lesson) => {
-      const teacherId = lesson.teacherId
-      if (!teacherId) return
-      const teacher = teachers.get(teacherId)
-      const teacherCode = teacher?.code || lesson.teacherCode || ''
-      const teacherName = teacher?.name || lesson.teacherName || teacherCode || 'Unknown teacher'
-      const current = aggregates.get(teacherId) || {
-        teacherId,
-        displayName: teacherDisplayName(teacherCode, teacherName) || teacherName,
-        sortName: teacherName,
-        code: teacherCode,
-        photoURL: teacher?.photoURL,
-        country: teacher?.country,
-        minutes: 0,
-        lessons: 0,
-      }
-      current.minutes += Number(lesson.minutes) || 0
-      current.lessons += 1
-      aggregates.set(teacherId, current)
-    })
-
-  return Array.from(aggregates.values())
-    .sort((left, right) => right.minutes - left.minutes
-      || right.lessons - left.lessons
-      || left.sortName.localeCompare(right.sortName))
-    .slice(0, 10)
 }
 
 export function TeacherRankingPage() {
@@ -110,13 +47,9 @@ export function TeacherRankingPage() {
 
     const loadRanking = async () => {
       try {
-        let ranked: RankingRow[]
-        try {
-          ranked = await loadTeacherRanking(month, reloadRequest.force)
-        } catch (callableError) {
-          console.warn('[teacher-ranking] bounded loader unavailable, using compatibility fallback', callableError)
-          ranked = await loadRankingFallback(month)
-        }
+        // Không còn đường dự phòng đọc toàn bộ buổi học đã duyệt (~30 nghìn tài liệu) ở trình duyệt:
+        // máy chủ lỗi thì báo lỗi và cho bấm "Thử lại".
+        const ranked = await loadTeacherRanking(month, reloadRequest.force)
         if (active) {
           rowsRef.current = ranked
           setRows(ranked)
@@ -169,7 +102,7 @@ export function TeacherRankingPage() {
                 {lang === 'vi' ? `Top 10 gia sư dạy nhiều phút nhất trong ${monthLabel(month, lang)}.` : `Top 10 teachers by taught minutes in ${monthLabel(month, lang)}.`}
               </p>
               <p className="mt-2 text-[11px] font-semibold text-white/80">
-                {lang === 'vi' ? 'Tự động cập nhật mỗi 5 phút' : 'Automatically updates every 5 minutes'}
+                {lang === 'vi' ? 'Tự động cập nhật mỗi 30 phút' : 'Automatically updates every 30 minutes'}
                 {lastUpdated ? ` · ${lastUpdated.toLocaleTimeString(lang === 'vi' ? 'vi-VN' : 'en-US', { hour: '2-digit', minute: '2-digit' })}` : ''}
               </p>
             </div>

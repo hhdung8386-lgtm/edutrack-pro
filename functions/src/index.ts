@@ -1,13 +1,14 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { initializeApp } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
-import { FieldValue, Firestore, Timestamp } from 'firebase-admin/firestore'
+import { FieldValue, Firestore, Timestamp, type QueryDocumentSnapshot } from 'firebase-admin/firestore'
 import { logger } from 'firebase-functions'
 import { defineSecret } from 'firebase-functions/params'
 import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { buildReminderEmail, reminderTeacherName, type ReminderEmailBooking, type ReminderEmailStudent } from './reminderEmail'
 import { groupReminderDays, groupReminderSessions, type ReminderSessionBooking } from './reminderSessions'
+import { isMissingIndexError, reminderStartRanges, uniqueById } from './reminderWindowQuery'
 import { aggregateTeacherRanking, type TeacherRankingProfile, type TeacherRankingRow } from './teacherRanking'
 import { decideTeacherLoginRecovery, teacherLoginEmail } from './teacherLoginRecovery'
 import {
@@ -93,7 +94,11 @@ const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000
 const PROCESSING_LEASE_MS = 10 * 60 * 1000
 const resendApiKey = defineSecret('RESEND_API_KEY')
 const studentDeletePassword = defineSecret('STUDENT_DELETE_PASSWORD')
-const TEACHER_RANKING_CACHE_MS = 5 * 60 * 1000
+// Mỗi lần tính lại đọc toàn bộ buổi học của tháng (~4–5 nghìn tài liệu). Cache 5 phút
+// từng làm bảng xếp hạng tốn ~400 nghìn lượt đọc/ngày; 30 phút vẫn đủ mới cho gia sư.
+const TEACHER_RANKING_CACHE_MS = 30 * 60 * 1000
+// Nút "Tải lại" chỉ tính lại khi kết quả hiện có đã cũ hơn mức này (chống bấm liên tục).
+const TEACHER_RANKING_FORCE_MIN_AGE_MS = 10 * 60 * 1000
 // Server-only cache (no client rule matches it, so browsers cannot read or write it).
 const TEACHER_RANKING_CACHE_COLLECTION = 'teacherRankingCache'
 const teacherRankingCache = new Map<string, { expiresAt: number; rows: TeacherRankingRow[] }>()
@@ -294,16 +299,56 @@ function startsInsideReminderWindow(booking: Booking, now: Date): boolean {
     && diff <= reminder.offsetMs + reminder.lateWindowMs)
 }
 
+/**
+ * Ca confirmed (chưa gắn buổi) của những học viên có ca bắt đầu trong cửa sổ nhắc,
+ * trong các ngày cửa sổ chạm tới. Kết quả giống cách đọc cũ (mọi ca confirmed của
+ * các ngày đó rồi lọc theo học viên đến hạn), nhưng chỉ đọc vài chục tài liệu thay vì
+ * toàn bộ ~400–800 ca mỗi 5 phút.
+ */
+async function loadReminderBookings(now: Date): Promise<Booking[]> {
+  const dates = reminderWindowDates(now)
+  const toBooking = (snapshot: QueryDocumentSnapshot) => ({ id: snapshot.id, ...snapshot.data() } as Booking)
+  const keep = (booking: Booking) => booking.status === 'confirmed'
+    && !booking.lessonId
+    && Boolean(booking.studentId)
+    && dates.includes(String(booking.requestedDate || ''))
+  try {
+    const ranges = reminderStartRanges(REMINDER_SPECS.map((reminder) => ({
+      startMs: now.getTime() + reminder.offsetMs - reminder.earlyWindowMs,
+      endMs: now.getTime() + reminder.offsetMs + reminder.lateWindowMs,
+    })))
+    const startingSnapshots = await Promise.all(ranges.map((range) => db.collection('bookingRequests')
+      .where('status', '==', 'confirmed')
+      .where('requestedDate', '==', range.date)
+      .where('requestedStart', '>=', range.from)
+      .where('requestedStart', '<=', range.to)
+      .get()))
+    const dueStudentIds = [...new Set(startingSnapshots
+      .flatMap((snapshot) => snapshot.docs.map(toBooking))
+      .filter((booking) => keep(booking) && startsInsideReminderWindow(booking, now))
+      .map((booking) => booking.studentId!))]
+    if (dueStudentIds.length === 0) return []
+    // Cả ngày học của học viên đến hạn (nhắc cũ gom theo ngày, nhắc pilot gom theo phiên liền kề).
+    const studentSnapshots = await Promise.all(dueStudentIds.map((studentId) => db.collection('bookingRequests')
+      .where('studentId', '==', studentId)
+      .where('requestedDate', 'in', dates)
+      .get()))
+    return uniqueById(studentSnapshots.flatMap((snapshot) => snapshot.docs.map(toBooking))).filter(keep)
+  } catch (error) {
+    if (!isMissingIndexError(error)) throw error
+    // Thiếu index (vd. index mới chưa dựng xong): đọc theo cách cũ để không bỏ sót email nhắc.
+    logger.warn('Class reminder narrow query unavailable, using full-day scan', { error: String(error) })
+    const snapshot = await db.collection('bookingRequests')
+      .where('status', '==', 'confirmed')
+      .where('requestedDate', 'in', dates)
+      .get()
+    return snapshot.docs.map(toBooking).filter(keep)
+  }
+}
+
 async function collectCandidates(now: Date): Promise<Array<{ candidate: ReminderCandidate; student: Student }>> {
   // Chỉ đọc những ngày mà cửa sổ nhắc (12 giờ / 30 phút) chạm tới; trước 12h trưa chỉ là hôm nay.
-  const bookingsSnapshot = await db.collection('bookingRequests')
-    .where('status', '==', 'confirmed')
-    .where('requestedDate', 'in', reminderWindowDates(now))
-    .get()
-
-  const confirmedBookings = bookingsSnapshot.docs
-    .map((snapshot) => ({ id: snapshot.id, ...snapshot.data() } as Booking))
-    .filter((booking) => !booking.lessonId && booking.studentId)
+  const confirmedBookings = await loadReminderBookings(now)
   // Mỗi nhóm nhắc thuộc về một học viên/ngày và bắt đầu đúng giờ của một ca trong nhóm.
   // Học viên không có ca nào bắt đầu trong cửa sổ nhắc thì không thể có nhắc đến hạn,
   // nên bỏ qua trước khi đọc quyền phòng học (trước đây đọc cho mọi học viên mỗi 5 phút).
@@ -562,18 +607,22 @@ export const getTeacherRanking = onCall({
   }
 
   const forceRefresh = request.data?.refresh === true
+  const requestedAt = Date.now()
+  // Bấm "Tải lại" vẫn dùng kết quả vừa tính trong 10 phút gần nhất thay vì đọc lại cả tháng.
+  const cacheUsable = (expiresAt: number) => expiresAt > requestedAt
+    && (!forceRefresh || expiresAt - TEACHER_RANKING_CACHE_MS >= requestedAt - TEACHER_RANKING_FORCE_MIN_AGE_MS)
   const cached = teacherRankingCache.get(month)
-  if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
+  if (cached && cacheUsable(cached.expiresAt)) {
     return { rows: cached.rows, cached: true }
   }
   // Instance mới khởi động không có cache trong bộ nhớ: đọc 1 tài liệu cache chung
   // thay vì đọc lại hàng nghìn buổi dạy của cả tháng.
   const sharedCacheRef = db.collection(TEACHER_RANKING_CACHE_COLLECTION).doc(month)
-  if (!forceRefresh) {
+  {
     try {
       const shared = (await sharedCacheRef.get()).data()
       const expiresAt = Number(shared?.expiresAt || 0)
-      if (shared && Array.isArray(shared.rows) && expiresAt > Date.now()) {
+      if (shared && Array.isArray(shared.rows) && cacheUsable(expiresAt)) {
         const rows = shared.rows as TeacherRankingRow[]
         teacherRankingCache.set(month, { expiresAt, rows })
         return { rows, cached: true }

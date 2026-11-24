@@ -1,9 +1,10 @@
-import { FieldValue, Firestore, Timestamp } from 'firebase-admin/firestore'
+import { FieldValue, Firestore, Timestamp, type QueryDocumentSnapshot } from 'firebase-admin/firestore'
 import { logger } from 'firebase-functions'
 import { defineSecret } from 'firebase-functions/params'
 import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { parseVietnamBookingTime } from './onlineClassroom'
+import { isMissingIndexError, reminderStartRanges, uniqueById } from './reminderWindowQuery'
 import {
   buildTeacherScheduleEmail,
   groupTeacherScheduleDays,
@@ -131,6 +132,53 @@ function canReceive(teacher: TeacherScheduleTeacher | undefined): teacher is Tea
   return Boolean(teacher && teacher.status !== 'resigned' && isTeacherReminderEmail(teacher.email))
 }
 
+/**
+ * Ca cần cho job nhắc gia sư. Trước đây mỗi 10 phút đọc mọi ca confirmed của các ngày
+ * liên quan (~400–800 tài liệu). Nay: (1) nếu đang khung 19:00 thì đọc đủ lịch ngày mai
+ * cho email tổng hợp như cũ; (2) với nhắc ~60 phút, chỉ tìm ca bắt đầu trong cửa sổ rồi
+ * đọc cả ngày của đúng những gia sư đó (để chia cụm dạy y như trước).
+ */
+async function loadTeacherReminderBookings(now: Date, upcomingDates: string[], digestDate: string | null): Promise<TeacherScheduleBooking[]> {
+  const toBooking = (doc: QueryDocumentSnapshot) => ({ id: doc.id, ...doc.data() } as TeacherScheduleBooking)
+  const fullScan = async (dates: string[]) => {
+    if (dates.length === 0) return [] as TeacherScheduleBooking[]
+    const snapshot = await db.collection('bookingRequests')
+      .where('status', '==', 'confirmed')
+      .where('requestedDate', 'in', dates)
+      .get()
+    return snapshot.docs.map(toBooking)
+  }
+  const digestBookings = digestDate ? await fullScan([digestDate]) : []
+  try {
+    const ranges = reminderStartRanges([{
+      startMs: now.getTime() + UPCOMING_OFFSET_MS - UPCOMING_EARLY_MS,
+      endMs: now.getTime() + UPCOMING_OFFSET_MS + UPCOMING_LATE_MS,
+    }])
+    const startingSnapshots = await Promise.all(ranges.map((range) => db.collection('bookingRequests')
+      .where('status', '==', 'confirmed')
+      .where('requestedDate', '==', range.date)
+      .where('requestedStart', '>=', range.from)
+      .where('requestedStart', '<=', range.to)
+      .get()))
+    const teacherIds = [...new Set(startingSnapshots
+      .flatMap((snapshot) => snapshot.docs.map(toBooking))
+      .filter(isActiveTeachingBooking)
+      .map((booking) => booking.teacherId!))]
+    const teacherSnapshots = await Promise.all(teacherIds.map((teacherId) => db.collection('bookingRequests')
+      .where('teacherId', '==', teacherId)
+      .where('requestedDate', 'in', upcomingDates)
+      .get()))
+    const upcomingBookings = teacherSnapshots
+      .flatMap((snapshot) => snapshot.docs.map(toBooking))
+      .filter((booking) => booking.status === 'confirmed')
+    return uniqueById([...digestBookings, ...upcomingBookings])
+  } catch (error) {
+    if (!isMissingIndexError(error)) throw error
+    logger.warn('Teacher reminder narrow query unavailable, using full-day scan', { error: String(error) })
+    return uniqueById([...digestBookings, ...await fullScan(upcomingDates)])
+  }
+}
+
 export const sendTeacherScheduleReminders = onSchedule({
   region: 'asia-southeast1',
   schedule: 'every 10 minutes',
@@ -151,13 +199,8 @@ export const sendTeacherScheduleReminders = onSchedule({
     vietnamDateISO(new Date(now.getTime() + UPCOMING_OFFSET_MS - UPCOMING_EARLY_MS)),
     vietnamDateISO(new Date(now.getTime() + UPCOMING_OFFSET_MS + UPCOMING_LATE_MS)),
   ]
-  const dates = [...new Set([...upcomingDates, ...(digestDue ? [tomorrow] : [])])]
-
-  const snapshot = await db.collection('bookingRequests')
-    .where('status', '==', 'confirmed')
-    .where('requestedDate', 'in', dates)
-    .get()
-  const days = groupTeacherScheduleDays(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() } as TeacherScheduleBooking)))
+  const bookings = await loadTeacherReminderBookings(now, [...new Set(upcomingDates)], digestDue ? tomorrow : null)
+  const days = groupTeacherScheduleDays(bookings)
 
   type Job = { deliveryId: string; teacherId: string; kind: TeacherScheduleEmailKind; days: Array<{ date: string; bookings: TeacherScheduleBooking[] }> }
   const jobs: Job[] = []

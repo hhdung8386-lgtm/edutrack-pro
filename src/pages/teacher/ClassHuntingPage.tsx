@@ -26,7 +26,7 @@ import {
   XCircle,
   Tag,
 } from 'lucide-react'
-import { collection, onSnapshot, query, where } from 'firebase/firestore'
+import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
 import { Card } from '@/components/ui/Card'
 import { Modal } from '@/components/ui/Modal'
 import { EmptyState } from '@/components/shared/EmptyState'
@@ -49,7 +49,9 @@ import {
 import { describeClassHuntTeacherRequirements } from '@/lib/classHuntSchedule'
 import type { DayOfWeek } from '@/types'
 
-const POLL_INTERVAL_MS = 120_000
+// Lớp mới đăng được bắt ngay qua trình nghe thông báo bên dưới; vòng hỏi máy chủ chỉ là
+// dự phòng nên 5 phút là đủ (mỗi lần gọi đọc ~150 tài liệu ở máy chủ).
+const POLL_INTERVAL_MS = 5 * 60_000
 const PREVIEW_SLOT_COUNT = 5
 const ALL_MONTHS = 'all'
 const UNKNOWN_MONTH = 'unknown'
@@ -416,9 +418,14 @@ export function TeacherClassHuntingPage() {
   useEffect(() => {
     if (!teacherId) return undefined
     let receivedInitialSnapshot = false
+    // Chỉ cần biết khi có thông báo MỚI để làm mới danh sách lớp, nên nghe vài
+    // thông báo mới nhất thay vì tải lại toàn bộ lịch sử thông báo mỗi lần mở trang.
+    // Lỡ một thông báo thì vòng hỏi máy chủ 5 phút/lần vẫn bắt được lớp mới.
     const notificationsQuery = query(
       collection(db, 'notifications'),
       where('targetType', '==', 'teachers'),
+      orderBy('createdAt', 'desc'),
+      limit(5),
     )
     const unsubscribe = onSnapshot(notificationsQuery, (snapshot) => {
       if (!receivedInitialSnapshot) {

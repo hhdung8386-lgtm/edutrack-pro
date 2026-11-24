@@ -1456,11 +1456,18 @@ function ParentView({ student, lessons, bookings, onBack, onBookingCancelled, on
     const refreshOnFocus = () => { void refresh() }
     void refresh()
     window.addEventListener('focus', refreshOnFocus)
-    const interval = window.setInterval(refresh, 30_000)
+    // Tab ẩn thì không gọi máy chủ (mỗi lần gọi đọc toàn bộ ca của học viên); quay lại tab
+    // thì sự kiện focus/visibilitychange làm mới ngay.
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refresh()
+    }, 30_000)
+    const refreshOnVisible = () => { if (document.visibilityState === 'visible') void refresh() }
+    document.addEventListener('visibilitychange', refreshOnVisible)
     return () => {
       active = false
       window.removeEventListener('focus', refreshOnFocus)
       window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', refreshOnVisible)
     }
   }, [student.id, student.code])
 
