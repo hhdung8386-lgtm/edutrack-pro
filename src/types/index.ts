@@ -539,6 +539,12 @@ export interface BookingRequest {
   teacherCancellationResolvedBy?: string
   /** Ghi chú của giáo vụ khi duyệt/từ chối, gia sư đọc được. */
   teacherCancellationAdminNote?: string
+  /** Kết quả email báo huỷ (server ghi, không chứa địa chỉ email). */
+  teacherCancellationEmail?: {
+    student?: 'sent' | 'no_email' | 'failed'
+    teacher?: 'sent' | 'no_email' | 'failed'
+    updatedAt?: Timestamp
+  }
   /**
    * Gia sư đề xuất tối đa 3 lịch học bù (giờ VN) khi xin huỷ. Chỉ là ghi chú cho
    * giáo vụ sắp xếp — không tạo ca, không giữ kim cương. Yêu cầu cũ không có trường này.

@@ -77,6 +77,7 @@ export {
 export { cleanupOnlineClassroomEphemeralData } from './onlineClassroomEphemeralCleanup'
 
 export { sendTeacherScheduleEmail, sendTeacherScheduleReminders } from './teacherScheduleReminderFunctions'
+export { sendClassCancellationNotice } from './classCancellationNoticeFunctions'
 
 export { onlineClassroomJaasSettingsProvisioning } from './onlineClassroomProvisioningFunctions'
 

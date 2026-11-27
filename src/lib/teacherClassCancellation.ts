@@ -74,6 +74,47 @@ export function teacherCancellationMakeupProposalsOf(
     .slice(0, 3)
 }
 
+export type CancellationNoticeOutcome = 'sent' | 'already_sent' | 'no_email' | 'failed' | 'busy'
+export type CancellationNoticeResult = Partial<Record<'student' | 'teacher', CancellationNoticeOutcome>>
+
+const cancellationNoticeCallable = httpsCallable<
+  { bookingId: string; resend?: boolean; targets?: Array<'student' | 'teacher'> },
+  CancellationNoticeResult
+>(functions, 'sendClassCancellationNotice')
+
+/** Gửi email báo huỷ cho học viên + gia sư sau khi giáo vụ đã duyệt (server tự chống gửi trùng). */
+export async function sendClassCancellationNotice(
+  bookingId: string,
+  options: { resend?: boolean; targets?: Array<'student' | 'teacher'> } = {},
+): Promise<CancellationNoticeResult> {
+  const response = await cancellationNoticeCallable({ bookingId, ...options })
+  return response.data || {}
+}
+
+const NOTICE_LABEL: Record<'student' | 'teacher', string> = { student: 'học viên', teacher: 'gia sư' }
+
+/** Gom kết quả gửi mail thành một câu ngắn cho giáo vụ. */
+export function describeCancellationNotice(result: CancellationNoticeResult): { tone: 'success' | 'warning'; message: string } {
+  const sent: string[] = []
+  const issues: string[] = []
+  for (const kind of ['student', 'teacher'] as const) {
+    const outcome = result[kind]
+    if (!outcome) continue
+    if (outcome === 'sent' || outcome === 'already_sent') sent.push(NOTICE_LABEL[kind])
+    else if (outcome === 'no_email') issues.push(`${NOTICE_LABEL[kind]} chưa có email`)
+    else if (outcome === 'busy') issues.push(`mail cho ${NOTICE_LABEL[kind]} đang được gửi`)
+    else issues.push(`gửi mail cho ${NOTICE_LABEL[kind]} thất bại`)
+  }
+  const parts = [
+    ...(sent.length ? [`Đã gửi email cho ${sent.join(' và ')}`] : []),
+    ...issues,
+  ]
+  return {
+    tone: issues.length ? 'warning' : 'success',
+    message: parts.length ? `${parts.join('; ')}.` : 'Không có email nào được gửi.',
+  }
+}
+
 export async function withdrawTeacherClassCancellation(bookingId: string) {
   await cancellationCallable({ bookingId, action: 'withdraw' })
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { collection, limit, onSnapshot, query, where } from 'firebase/firestore'
 import {
-  AlertTriangle, CalendarClock, CalendarX2, CheckCircle2, Clock3, Gem, Search, XCircle,
+  AlertTriangle, CalendarClock, CalendarX2, CheckCircle2, Clock3, Gem, Mail, Search, XCircle,
 } from 'lucide-react'
 import { db } from '@/lib/firebase'
 import type { BookingRequest, DayOfWeek, TeacherClassCancellationStatus } from '@/types'
@@ -20,7 +20,9 @@ import {
   TEACHER_CANCELLATION_REASON_MAX,
   approveTeacherClassCancellation,
   bookingStartMs,
+  describeCancellationNotice,
   formatMakeupProposal,
+  sendClassCancellationNotice,
   resolveTeacherClassCancellationWithoutRelease,
   teacherCancellationMakeupProposalsOf,
 } from '@/lib/teacherClassCancellation'
@@ -94,6 +96,7 @@ export function TeacherClassCancellationsPage() {
   const [action, setAction] = useState<{ type: 'approve' | 'reject' | 'close'; booking: BookingRequest } | null>(null)
   const [adminNote, setAdminNote] = useState('')
   const [working, setWorking] = useState(false)
+  const [noticeBusyId, setNoticeBusyId] = useState('')
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 60_000)
@@ -137,6 +140,22 @@ export function TeacherClassCancellationsPage() {
     ].some((value) => (value || '').toLowerCase().includes(keyword)))
   }, [rows, search])
 
+  const notifyCancellation = async (booking: BookingRequest, resend = false) => {
+    setNoticeBusyId(booking.id)
+    try {
+      const result = await sendClassCancellationNotice(booking.id, { resend })
+      const summary = describeCancellationNotice(result)
+      if (summary.tone === 'success') toast.success(summary.message)
+      else toast.warning(summary.message)
+    } catch (error) {
+      console.error('Send class cancellation notice failed:', error)
+      const message = typeof error === 'object' && error !== null && 'message' in error ? String(error.message) : ''
+      toast.error(`Chưa gửi được email báo huỷ${message ? `: ${message}` : ''}. Có thể bấm "Gửi email thông báo" ở tab Đã duyệt huỷ.`)
+    } finally {
+      setNoticeBusyId('')
+    }
+  }
+
   const openAction = (type: 'approve' | 'reject' | 'close', booking: BookingRequest) => {
     setAdminNote(type === 'close' ? 'Ca đã được điểm danh hoặc đã huỷ ở nơi khác.' : '')
     setAction({ type, booking })
@@ -157,8 +176,11 @@ export function TeacherClassCancellationsPage() {
     try {
       if (action.type === 'approve') {
         const result = await approveTeacherClassCancellation({ bookingId: action.booking.id, actorUid, adminNote })
-        if (result === 'done') toast.success('Đã duyệt huỷ lớp, nhả ca và kim cương đang giữ của học viên.')
-        else if (result === 'booking_changed') {
+        if (result === 'done') {
+          toast.success('Đã duyệt huỷ lớp, nhả ca và kim cương đang giữ của học viên. Đang gửi email cho học viên và gia sư...')
+          // Email gửi SAU khi duyệt đã ghi xong; lỗi mail không làm hỏng việc duyệt.
+          void notifyCancellation(action.booking)
+        } else if (result === 'booking_changed') {
           toast.warning('Ca đã được điểm danh hoặc đã huỷ ở nơi khác nên không nhả thêm kim cương. Hãy đóng yêu cầu này.')
           openAction('close', action.booking)
           return
@@ -362,6 +384,50 @@ export function TeacherClassCancellationsPage() {
                       </p>
                     )}
 
+                    {status === 'approved' && (() => {
+                      const notice = booking.teacherCancellationEmail
+                      const chip = (outcome: string | undefined, label: string) => {
+                        const meta = outcome === 'sent'
+                          ? { text: 'đã gửi', className: 'bg-emerald-50 text-emerald-700 ring-emerald-200' }
+                          : outcome === 'no_email'
+                            ? { text: 'chưa có email', className: 'bg-amber-50 text-amber-700 ring-amber-200' }
+                            : outcome === 'failed'
+                              ? { text: 'gửi lỗi', className: 'bg-rose-50 text-rose-700 ring-rose-200' }
+                              : { text: 'chưa gửi', className: 'bg-slate-100 text-slate-600 ring-slate-200' }
+                        return (
+                          <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ring-1 ${meta.className}`}>
+                            {label}: {meta.text}
+                          </span>
+                        )
+                      }
+                      const allSent = notice?.student === 'sent' && notice?.teacher === 'sent'
+                      return (
+                        <div className="mt-4 border-t border-slate-200 pt-3">
+                          <p className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
+                            <Mail className="h-3.5 w-3.5" />
+                            Email báo huỷ
+                          </p>
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {chip(notice?.student, 'Học viên')}
+                            {chip(notice?.teacher, 'Gia sư')}
+                          </div>
+                          <Button
+                            variant="outline"
+                            className="mt-3 w-full bg-white"
+                            loading={noticeBusyId === booking.id}
+                            disabled={Boolean(noticeBusyId)}
+                            onClick={() => {
+                              if (allSent && !window.confirm('Email đã gửi cho cả học viên và gia sư. Gửi lại một lần nữa?')) return
+                              void notifyCancellation(booking, allSent)
+                            }}
+                          >
+                            <Mail className="h-4 w-4" />
+                            {allSent ? 'Gửi lại email' : 'Gửi email thông báo'}
+                          </Button>
+                        </div>
+                      )
+                    })()}
+
                     {isPending && (
                       <div className="mt-4 grid gap-2">
                         {stillCancellable ? (
@@ -413,7 +479,7 @@ export function TeacherClassCancellationsPage() {
           ? `${actionBooking.teacherName || actionBooking.teacherCode} · ${actionBooking.studentName} (${actionBooking.studentCode}) · ${formatDate(actionBooking.requestedDate)} ${actionBooking.requestedStart}-${actionBooking.requestedEnd}`
           : undefined}
         consequence={action?.type === 'approve'
-          ? `Ca sẽ bị nhả khỏi lịch gia sư và học viên; ${actionPoints} kim cương đang giữ được trả về khả dụng. Không tạo buổi học, không tính lương.${actionBooking?.teacherCancellationPenaltyAmount === LATE_CANCELLATION_PENALTY_AMOUNT_VND ? ' Hệ thống đồng thời khấu trừ 50.000đ vào bảng lương gia sư của tháng diễn ra ca học.' : ''}`
+          ? `Ca sẽ bị nhả khỏi lịch gia sư và học viên; ${actionPoints} kim cương đang giữ được trả về khả dụng. Không tạo buổi học, không tính lương. Hệ thống tự gửi email báo huỷ cho học viên và gia sư.${actionBooking?.teacherCancellationPenaltyAmount === LATE_CANCELLATION_PENALTY_AMOUNT_VND ? ' Hệ thống đồng thời khấu trừ 50.000đ vào bảng lương gia sư của tháng diễn ra ca học.' : ''}`
           : action?.type === 'reject'
             ? 'Ca học giữ nguyên, gia sư vẫn phải dạy. Gia sư sẽ thấy ghi chú của bạn trên Lịch dạy.'
             : 'Không thay đổi ca học và kim cương, chỉ đóng yêu cầu.'}
