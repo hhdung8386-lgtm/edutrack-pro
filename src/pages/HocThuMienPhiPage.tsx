@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  BadgeCheck,
   CalendarCheck2,
   ChevronDown,
   ClipboardCheck,
   Gift,
-  Globe2,
-  MonitorPlay,
+  Heart,
   Phone,
   PlayCircle,
   ShieldCheck,
   Sparkles,
   Star,
+  ThumbsUp,
   Trophy,
 } from 'lucide-react'
 import { Mascot123 } from '@/components/landing/Mascot123'
@@ -39,39 +38,6 @@ const LEVELS = [
   { label: 'B1', h: 60 },
   { label: 'B2', h: 76 },
   { label: 'C1', h: 92 },
-]
-
-const FEATURES = [
-  {
-    icon: MonitorPlay,
-    title: 'Buổi học tương tác 1 kèm 1',
-    text: 'Bài giảng sinh động với trò chơi, hình ảnh, phát âm — con được nói tiếng Anh gần như suốt buổi học.',
-    titleEn: 'Interactive 1-on-1 lessons',
-    textEn: 'Lively lessons with games, pictures and pronunciation practice – your child speaks English for almost the whole lesson.',
-    altEn: 'An online 1-on-1 lesson at 123English',
-    image: `${IMG}/online-class.webp`,
-    alt: 'Buổi học trực tuyến 1 kèm 1 của 123English',
-  },
-  {
-    icon: ClipboardCheck,
-    title: 'Báo cáo sau mỗi buổi + xem lại video',
-    text: 'Phụ huynh nhận nhận xét chi tiết từng buổi và có thể xem lại buổi học bất cứ lúc nào.',
-    titleEn: 'A report after every lesson + video replay',
-    textEn: 'Parents receive detailed feedback after each lesson and can watch the lesson again at any time.',
-    altEn: 'A learner studying online with a tutor',
-    image: `${IMG}/companion.webp`,
-    alt: 'Học viên học trực tuyến cùng gia sư',
-  },
-  {
-    icon: BadgeCheck,
-    title: 'Gia sư được tuyển chọn, trình độ B2+',
-    text: 'Mỗi gia sư trải qua hơn 60 giờ đào tạo nội bộ và được theo dõi chất lượng sau từng buổi dạy.',
-    titleEn: 'Selected tutors with B2+ English',
-    textEn: 'Every tutor completes more than 60 hours of in-house training, and quality is monitored after every lesson.',
-    altEn: 'A 123English tutor preparing a lesson',
-    image: `${IMG}/tutor.webp`,
-    alt: 'Gia sư 123English chuẩn bị bài giảng',
-  },
 ]
 
 const PROGRAMS = [
@@ -340,8 +306,9 @@ export function HocThuMienPhiPage() {
           <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-white/30" aria-hidden />
           <div className="pointer-events-none absolute -left-10 top-40 h-24 w-24 rounded-full bg-[#2E9BE6]/15" aria-hidden />
 
-          <p className="relative mx-auto w-fit rounded-full bg-[#E53935] px-3 py-1 text-xs font-black uppercase tracking-[0.08em] text-white">
-            {L('🎁 Ưu đãi đăng ký hôm nay', '🎁 Sign up today')}
+          <p className="relative mx-auto flex w-fit items-center gap-1.5 rounded-full bg-[#E53935] px-3 py-1 text-xs font-black uppercase tracking-[0.08em] text-white">
+            <Gift className="h-3.5 w-3.5" aria-hidden />
+            {L('Ưu đãi đăng ký hôm nay', 'Sign up today')}
           </p>
           <h1 className="relative mt-3 text-center text-[1.35rem] font-black leading-tight">
             {L('Học thử MIỄN PHÍ 1 kèm 1 cùng', 'A FREE 1-on-1 trial lesson with')}
@@ -356,20 +323,22 @@ export function HocThuMienPhiPage() {
           <div className="relative mt-5">
             <div className="overflow-hidden rounded-[26px] border-4 border-white shadow-lg">
               <img
-                src={`${IMG}/team.webp`}
-                alt={L('Đội ngũ gia sư quốc tế của 123English', 'The 123English international tutor team')}
-                className="aspect-[16/10] w-full object-cover object-[70%_center]"
+                src={`${IMG}/trial-lesson-hero.webp`}
+                alt={L('Ảnh minh hoạ học viên luyện tiếng Anh trực tuyến 1 kèm 1 cùng gia sư', 'Illustration of a learner practising English online with a tutor')}
+                className="aspect-[3/2] w-full object-cover"
+                width={1536}
+                height={1024}
                 fetchPriority="high"
               />
             </div>
-            <span className="absolute -left-1 top-6 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-[#E53935] shadow">
-              ❤ Very nice!
+            <span className="absolute -left-1 top-6 flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-[#E53935] shadow">
+              <Heart className="h-3 w-3 fill-current" aria-hidden /> Very nice!
             </span>
-            <span className="absolute -top-3 right-4 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-[#1667B8] shadow">
-              👍 Good job!
+            <span className="absolute -top-3 right-4 flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-[#1667B8] shadow">
+              <ThumbsUp className="h-3 w-3" aria-hidden /> Good job!
             </span>
-            <span className="absolute bottom-4 left-3 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-[#B37400] shadow">
-              ⭐ Excellent
+            <span className="absolute bottom-4 left-3 flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-[#B37400] shadow">
+              <Star className="h-3 w-3 fill-current" aria-hidden /> Excellent
             </span>
             <Mascot123 pose="wave" className="absolute -bottom-8 -right-3 h-32 w-28 drop-shadow-lg" />
           </div>
@@ -431,37 +400,28 @@ export function HocThuMienPhiPage() {
           </ul>
         </section>
 
-        {/* Features */}
-        <section className="relative overflow-hidden rounded-t-[36px] bg-gradient-to-b from-[#1E8BE0] to-[#1463B4] px-4 pb-12 pt-10">
-          <div className="pointer-events-none absolute -right-12 top-10 h-40 w-40 rounded-full bg-white/10" aria-hidden />
-          <SectionTitle light eyebrow={L('Vì sao chọn 123English', 'Why 123English')} title={L('Dạy thật. Học thật. Tick xanh thật.', 'Real teaching. Real learning. Real results.')} />
-          <div className="mt-7 grid gap-5">
-            {FEATURES.map(({ icon: Icon, title, text, image, alt, titleEn, textEn, altEn }, index) => (
-              <article key={title} className="overflow-hidden rounded-[26px] bg-white shadow-xl">
-                <img
-                  src={image}
-                  alt={L(alt, altEn)}
-                  loading="lazy"
-                  className={`aspect-[16/9] w-full object-cover ${index === 2 ? 'object-[center_35%]' : ''}`}
-                />
-                <div className="flex gap-3 p-4">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FFD02E] text-[#10213A]">
-                    <Icon className="h-5 w-5" aria-hidden />
-                  </span>
-                  <div>
-                    <h3 className="font-black leading-snug">{L(title, titleEn)}</h3>
-                    <p className="mt-1 text-sm font-semibold leading-6 text-slate-600">{L(text, textEn)}</p>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-          <div className="mt-6 flex items-center gap-3 rounded-[22px] bg-white/10 p-4 text-white ring-1 ring-white/20">
-            <Globe2 className="h-8 w-8 shrink-0 text-[#FFE27A]" aria-hidden />
-            <p className="text-sm font-bold leading-6">
-              {L('Cộng đồng học viên được kết nối với gia sư và cơ hội học tập tại', 'Our learner community is connected with tutors and learning opportunities in')} <b className="text-[#FFE27A]">{L('hơn 10 quốc gia', 'more than 10 countries')}</b>.
-            </p>
-          </div>
+        {/* Community activity photo supplied by 123English. Keep every person visible. */}
+        <section aria-labelledby="community-title" className="bg-[#FFF8DF] px-4 py-8">
+          <p className="text-xs font-black uppercase tracking-[0.1em] text-[#1667B8]">
+            {L('Khoảnh khắc 123English', '123English moments')}
+          </p>
+          <h2 id="community-title" className="mt-2 text-[1.6rem] font-black leading-tight tracking-[-0.02em]">
+            {L('Cùng học, cùng khám phá', 'Learn and explore together')}
+          </h2>
+          <figure className="mt-5">
+            <img
+              src={`${IMG}/community-outing.webp`}
+              alt={L('Học viên và đội ngũ 123English trong chuyến tham quan Bưu điện Trung tâm Sài Gòn', '123English learners and team visiting Saigon Central Post Office')}
+              loading="lazy"
+              decoding="async"
+              width={1280}
+              height={960}
+              className="h-auto w-full rounded-[22px]"
+            />
+            <figcaption className="mt-3 text-sm font-semibold leading-6 text-slate-600">
+              {L('Một khoảnh khắc đáng nhớ của học viên và đội ngũ 123English trong chuyến tham quan Bưu điện Trung tâm Sài Gòn.', 'A memorable moment with 123English learners and team during a visit to Saigon Central Post Office.')}
+            </figcaption>
+          </figure>
         </section>
 
         {/* Programs */}
@@ -584,9 +544,7 @@ export function HocThuMienPhiPage() {
           <p className="mt-4 font-black text-white">{COMPANY_INFO.brandLine}</p>
           <p className="mt-2">{L('Đơn vị chủ quản:', 'Managing entity:')} <span className="font-black text-white">{COMPANY_INFO.owner}</span></p>
           <p className="mt-1">{L('Mã số hộ kinh doanh:', 'Household business registration no.:')} <span className="font-black text-white">{COMPANY_INFO.businessCode}</span></p>
-          <p className="mt-1">{L('Người tiếp nhận:', 'Contact person:')} <span className="font-black text-white">{COMPANY_INFO.representative.name} – {COMPANY_INFO.representative.title}</span></p>
           <p className="mt-2">Hotline: <a href={HOTLINE.href} className="font-black text-[#FFD02E]">{HOTLINE.label}</a></p>
-          <p className="mt-1">Email: <a href={`mailto:${COMPANY_INFO.representative.email}`} className="break-all font-black text-[#FFD02E]">{COMPANY_INFO.representative.email}</a></p>
           <p className="mt-4 font-black text-white">{L('Trụ sở đăng ký', 'Registered office')}</p>
           <p className="mt-1">{COMPANY_INFO.registeredOffice}</p>
           <p className="mt-4 font-black text-white">{L('Văn phòng đại diện', 'Representative offices')}</p>
