@@ -4,13 +4,11 @@ import {
   ChevronDown,
   ClipboardCheck,
   Gift,
-  Heart,
   Phone,
   PlayCircle,
   ShieldCheck,
   Sparkles,
   Star,
-  ThumbsUp,
   Trophy,
 } from 'lucide-react'
 import { Mascot123 } from '@/components/landing/Mascot123'
@@ -320,28 +318,21 @@ export function HocThuMienPhiPage() {
             {L('Kiểm tra trình độ CEFR · Lộ trình cá nhân hoá · Học online tại nhà', 'CEFR level check · Personal learning path · Learn online at home')}
           </p>
 
-          <div className="relative mt-5">
+          <figure className="relative mt-5">
             <div className="overflow-hidden rounded-[26px] border-4 border-white shadow-lg">
               <img
-                src={`${IMG}/trial-lesson-hero.webp`}
-                alt={L('Ảnh minh hoạ học viên luyện tiếng Anh trực tuyến 1 kèm 1 cùng gia sư', 'Illustration of a learner practising English online with a tutor')}
-                className="aspect-[3/2] w-full object-cover"
-                width={1536}
-                height={1024}
+                src={`${IMG}/community-outing.webp`}
+                alt={L('Học viên và đội ngũ 123English trong chuyến tham quan Bưu điện Trung tâm Sài Gòn', '123English learners and team visiting Saigon Central Post Office')}
+                className="h-auto w-full"
+                width={1280}
+                height={960}
                 fetchPriority="high"
               />
             </div>
-            <span className="absolute -left-1 top-6 flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-[#E53935] shadow">
-              <Heart className="h-3 w-3 fill-current" aria-hidden /> Very nice!
-            </span>
-            <span className="absolute -top-3 right-4 flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-[#1667B8] shadow">
-              <ThumbsUp className="h-3 w-3" aria-hidden /> Good job!
-            </span>
-            <span className="absolute bottom-4 left-3 flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-[11px] font-black text-[#B37400] shadow">
-              <Star className="h-3 w-3 fill-current" aria-hidden /> Excellent
-            </span>
-            <Mascot123 pose="wave" className="absolute -bottom-8 -right-3 h-32 w-28 drop-shadow-lg" />
-          </div>
+            <figcaption className="mt-3 text-center text-sm font-semibold leading-6 text-[#5C3D00]">
+              {L('Cùng học, cùng khám phá với 123English tại Bưu điện Trung tâm Sài Gòn.', 'Learning and exploring together with 123English at Saigon Central Post Office.')}
+            </figcaption>
+          </figure>
 
           <div className="relative mt-8 grid grid-cols-3 gap-2 text-center">
             {[
@@ -398,30 +389,6 @@ export function HocThuMienPhiPage() {
               </li>
             ))}
           </ul>
-        </section>
-
-        {/* Community activity photo supplied by 123English. Keep every person visible. */}
-        <section aria-labelledby="community-title" className="bg-[#FFF8DF] px-4 py-8">
-          <p className="text-xs font-black uppercase tracking-[0.1em] text-[#1667B8]">
-            {L('Khoảnh khắc 123English', '123English moments')}
-          </p>
-          <h2 id="community-title" className="mt-2 text-[1.6rem] font-black leading-tight tracking-[-0.02em]">
-            {L('Cùng học, cùng khám phá', 'Learn and explore together')}
-          </h2>
-          <figure className="mt-5">
-            <img
-              src={`${IMG}/community-outing.webp`}
-              alt={L('Học viên và đội ngũ 123English trong chuyến tham quan Bưu điện Trung tâm Sài Gòn', '123English learners and team visiting Saigon Central Post Office')}
-              loading="lazy"
-              decoding="async"
-              width={1280}
-              height={960}
-              className="h-auto w-full rounded-[22px]"
-            />
-            <figcaption className="mt-3 text-sm font-semibold leading-6 text-slate-600">
-              {L('Một khoảnh khắc đáng nhớ của học viên và đội ngũ 123English trong chuyến tham quan Bưu điện Trung tâm Sài Gòn.', 'A memorable moment with 123English learners and team during a visit to Saigon Central Post Office.')}
-            </figcaption>
-          </figure>
         </section>
 
         {/* Programs */}
