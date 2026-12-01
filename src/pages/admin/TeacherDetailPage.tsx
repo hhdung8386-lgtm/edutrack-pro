@@ -1403,6 +1403,27 @@ export function TeacherDetailPage() {
     return regularSalary > shownSalary ? { percent, regularSalary } : null
   }
 
+  // Buổi ĐÃ DUYỆT của khóa SALE nhưng vẫn chốt theo giá gốc (vd duyệt bằng tab chạy bản cũ
+  // trước 19/11). Chỉ cảnh báo; sửa bằng "Tính lại lương" + "Đồng bộ kim cương" ở trang học viên.
+  const lessonMissedCourseSale = (lesson: Lesson): { percent: number; saleSalary: number; currency: string } | null => {
+    if (lesson.status !== 'approved' || !(Number(lesson.salary) > 0)) return null
+    if (lesson.classHuntCompensation !== undefined) return null
+    const hasBookingPromo = [...(lesson.bookingRequestIds || []), lesson.bookingRequestId || '', `lesson:${lesson.id}`]
+      .some((key) => promoPercentByKey.has(key))
+    if (hasBookingPromo) return null
+    const course = students.find((item) => item.id === lesson.studentId)
+      ?.subjects?.find((item) => item.subjectId === lesson.subjectId)
+    const percent = normalizeManualPromoDiscount(course?.promoDiscountPercent)
+    if (!percent) return null
+    const subject = subjects.find((item) => item.id === getCatalogSubjectId(lesson.subjectId))
+    if (!subject) return null
+    const { price, currency } = getCountryRate(subject, teacher?.country || 'VN')
+    const salePrice = courseSalePricePerMinute(price, percent, currency)
+    if (!(price > 0) || !(salePrice < price) || !(Number(lesson.pricePerMinute) > salePrice)) return null
+    const saleSalary = calculateSalary(lesson.minutes, salePrice, lesson.teacherLevel ?? teacher?.level ?? 1, currency)
+    return saleSalary < Number(lesson.salary) ? { percent, saleSalary, currency } : null
+  }
+
   const approvedSalaryMonthLabel = formatMoneyTotals(
     approvedInMonth.map((lesson) => ({ amount: lesson.salary || 0, currency: lesson.currency })),
     monthCurrency,
@@ -2524,13 +2545,24 @@ export function TeacherDetailPage() {
                       <td className="px-4 py-3 text-slate-700 font-bold whitespace-nowrap">
                         {(() => {
                           const sale = lessonSaleSalary(l, estSalary)
+                          const missedSale = sale ? null : lessonMissedCourseSale(l)
                           return (
-                            <SaleSalaryAmount
-                              salary={estSalary}
-                              regularSalary={sale?.regularSalary}
-                              percent={sale?.percent}
-                              currency={l.currency || monthCurrency}
-                            />
+                            <>
+                              <SaleSalaryAmount
+                                salary={estSalary}
+                                regularSalary={sale?.regularSalary}
+                                percent={sale?.percent}
+                                currency={l.currency || monthCurrency}
+                              />
+                              {missedSale && (
+                                <span
+                                  className="mt-1 block max-w-[11rem] whitespace-normal text-[11px] font-semibold leading-4 text-amber-600"
+                                  title="Buổi đã duyệt theo giá gốc dù khóa đang SALE. Sửa ở trang học viên: bấm “Tính lại lương” ở buổi này và “Đồng bộ kim cương theo SALE”."
+                                >
+                                  Khóa SALE -{missedSale.percent}% nhưng đang tính giá gốc · giá SALE: {formatMoney(missedSale.saleSalary, missedSale.currency)}
+                                </span>
+                              )}
+                            </>
                           )
                         })()}
                       </td>
