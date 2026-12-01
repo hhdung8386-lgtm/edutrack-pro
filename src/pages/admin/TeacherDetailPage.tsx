@@ -20,6 +20,7 @@ import { ArrowLeft, Calendar, BookOpen, Clock, DollarSign, GraduationCap, Pencil
 import { formatMoney, formatMoneyTotals, getCurrentMonth, LOW_SESSION_THRESHOLD } from '@/lib/constants'
 import { normalizePayrollTaxPolicy, storedPayrollSettlementAmounts, summarizePayrollTaxCurrency } from '@/lib/payrollTax'
 import { COUNTRY_CURRENCY_MAP, getCountryRate } from '@/lib/countryPricing'
+import { courseSalePricePerMinute, normalizeManualPromoDiscount } from '@/lib/manualPromoDiscount'
 import { sortSubjectsByName } from '@/lib/subjectSorting'
 import { isSelectableSubject } from '@/lib/subjectLifecycle'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -1380,14 +1381,24 @@ export function TeacherDetailPage() {
   // Buổi SALE: lương giá gốc (giá gói hiện tại x cấp gia sư) để gạch ngang cạnh lương đã giảm.
   const lessonSaleSalary = (lesson: Lesson, shownSalary: number): { percent: number; regularSalary: number } | null => {
     if (!(shownSalary > 0)) return null
-    const percent = [...(lesson.bookingRequestIds || []), lesson.bookingRequestId || '']
-      .map((bookingId) => promoPercentByKey.get(bookingId))
-      .find((value) => value !== undefined) ?? promoPercentByKey.get(`lesson:${lesson.id}`)
-    if (!percent) return null
     const subject = subjects.find((item) => item.id === getCatalogSubjectId(lesson.subjectId))
     if (!subject) return null
     const { price, currency } = getCountryRate(subject, teacher?.country || 'VN')
     if (!(price > 0)) return null
+    const bookingPercent = [...(lesson.bookingRequestIds || []), lesson.bookingRequestId || '']
+      .map((bookingId) => promoPercentByKey.get(bookingId))
+      .find((value) => value !== undefined) ?? promoPercentByKey.get(`lesson:${lesson.id}`)
+    // Buổi không có ca ưu đãi (ca xếp giá thường) nhưng đã tính lương theo giá khóa SALE:
+    // lấy % từ khóa của học viên, chỉ khi đơn giá buổi đúng bằng giá SALE của khóa.
+    const course = students.find((item) => item.id === lesson.studentId)
+      ?.subjects?.find((item) => item.subjectId === lesson.subjectId)
+    const coursePercent = normalizeManualPromoDiscount(course?.promoDiscountPercent)
+    const percent = bookingPercent ?? (
+      coursePercent > 0 && Number(lesson.pricePerMinute) === courseSalePricePerMinute(price, coursePercent, currency)
+        ? coursePercent
+        : undefined
+    )
+    if (!percent) return null
     const regularSalary = calculateSalary(lesson.minutes, price, teacher?.level ?? lesson.teacherLevel ?? 1, currency)
     return regularSalary > shownSalary ? { percent, regularSalary } : null
   }
