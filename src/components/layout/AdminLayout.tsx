@@ -29,6 +29,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/admin/students/trial': 'Học viên học thử',
   '/admin/students': 'Học viên',
   '/admin/student-alerts': 'Cảnh báo học viên',
+  '/admin/low-session-notices': 'Báo sắp hết buổi',
   '/admin/teachers/online': 'Gia sư online',
   '/admin/teachers/offline': 'Gia sư offline',
   '/admin/teachers/tester': 'Gia sư tester',

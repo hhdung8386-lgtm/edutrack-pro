@@ -174,3 +174,12 @@ test('CLASS HUNTING is in schedules, activates that group, and preserves scoped 
   assert.equal(visiblePaths('teacher_manager').includes('/admin/class-hunting'), false)
   assert.equal(visiblePaths('teacher_manager', 'booking_only').includes('/admin/class-hunting'), false)
 })
+
+test('low-session Zalo notices sit next to student alerts and stay hidden from teacher managers', () => {
+  const accounting = getVisibleAdminNavigation('admin').find((group) => group.id === 'accounting')
+  const items = accounting?.items.map((item) => item.to) || []
+  assert.equal(items.indexOf('/admin/low-session-notices'), items.indexOf('/admin/student-alerts') + 1)
+  assert.ok(visiblePaths('student_manager').includes('/admin/low-session-notices'))
+  assert.equal(visiblePaths('teacher_manager').includes('/admin/low-session-notices'), false)
+  assert.ok(isAdminNavGroupActive(accounting!, '/admin/low-session-notices'))
+})

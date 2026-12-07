@@ -18,6 +18,7 @@ import { TeacherCertificate } from '@/types'
 import { visibleTeacherSubjectNames } from '@/lib/teacherSubjects'
 import { TEACHER_LIVING_REGIONS, normalizeTeacherLivingRegion, type TeacherLivingRegion } from '@/lib/teacherLivingRegion'
 import { getTeacherTimezoneOffset, normalizeTeacherCountryCode, TEACHER_COUNTRY_SELECT_OPTIONS } from '@/lib/teacherCountries'
+import { publicSiteOrigin } from '@/lib/nativeApp'
 
 type BilingualOption = {
   value: string
@@ -497,7 +498,7 @@ export function ProfilePage() {
   if (!teacher) return <p className="text-slate-500 text-center py-20">{t('profile.not_found')}</p>
 
   const monthSalary = lessons.reduce((sum, l) => sum + (l.salary || 0), 0)
-  const trackingUrl = `${window.location.origin}/tracking?teacher=${teacher.code}`
+  const trackingUrl = `${publicSiteOrigin()}/tracking?teacher=${teacher.code}`
 
   const copyLink = () => {
     navigator.clipboard.writeText(trackingUrl)

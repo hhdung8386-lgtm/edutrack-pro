@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import { initLanguageFromUrl } from './stores/languageStore'
+import { isNativeApp } from './lib/nativeApp'
 
 initLanguageFromUrl()
 
@@ -28,6 +29,12 @@ if (sessionStorage.getItem('chunk-load-error-reload')) {
   setTimeout(() => {
     sessionStorage.removeItem('chunk-load-error-reload')
   }, 5000)
+}
+
+if (isNativeApp()) {
+  void import('./lib/nativeShell')
+    .then(({ initNativeShell }) => initNativeShell())
+    .catch((error) => console.warn('[native] shell init failed', error))
 }
 
 createRoot(document.getElementById('root')!).render(

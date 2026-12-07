@@ -28,6 +28,7 @@ import {
   type OnlineClassroomRecordingAccess,
 } from '@/lib/onlineClassroomRecording'
 import { toast } from '@/stores/toastStore'
+import { publicSiteOrigin } from '@/lib/nativeApp'
 
 type PageState = 'loading' | 'ready' | 'error' | 'deleted'
 
@@ -121,7 +122,7 @@ export function ClassroomRecordingPage() {
       if (token) rememberOnlineClassroomRecordingToken(recordingId, token)
       setRecording(result)
       if (token && (result.viewerRole === 'admin' || result.viewerRole === 'teacher')) {
-        setLatestShareUrl(`${window.location.origin}/xem-lai-buoi-hoc/${encodeURIComponent(recordingId)}#token=${encodeURIComponent(token)}`)
+        setLatestShareUrl(`${publicSiteOrigin()}/xem-lai-buoi-hoc/${encodeURIComponent(recordingId)}#token=${encodeURIComponent(token)}`)
       }
       setPageState('ready')
       document.title = `Xem lại ${result.subjectName || 'buổi học'} | 123English`

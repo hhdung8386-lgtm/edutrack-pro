@@ -13,3 +13,6 @@ tsconfig.tsbuildinfo
 *.edutrackpro-backup
 
 .vercel
+
+# Biến môi trường cục bộ cho build web/app (không commit)
+.env.*.local

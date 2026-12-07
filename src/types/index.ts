@@ -87,6 +87,8 @@ export interface Student {
   /** Số kim cương đang bị giữ cho nghĩa vụ đặt lại (dùng lại khi đặt buổi mới, không trừ thêm). */
   pendingRebookPoints?: number
   status: 'active' | 'inactive' | 'expired' | 'reserved'
+  /** Lần gần nhất giáo vụ báo "sắp hết / đã hết buổi" qua Zalo (trang Báo sắp hết buổi). */
+  lowSessionNotice?: import('@/lib/lowSessionNotice').LowSessionNoticeRecord
   subjects?: StudentSubject[]
   classroomURL?: string
   /** @deprecated Link sách giờ nằm trong gói môn học (StudentSubject.curriculumLink); field cũ có thể còn tồn tại trong dữ liệu Firestore */

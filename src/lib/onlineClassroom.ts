@@ -6,6 +6,7 @@ import {
   type BookingIntervalLike,
 } from '@/lib/bookingTime'
 import type { OnlineClassroomMeetingProvider } from '@/lib/jitsiMeeting'
+import { publicSiteOrigin } from '@/lib/nativeApp'
 
 export type { OnlineClassroomMeetingProvider } from '@/lib/jitsiMeeting'
 
@@ -345,7 +346,7 @@ export function removeClassroomTokenFromAddressBar() {
 export function cachedClassroomJoinLink(bookingId: string): string {
   if (typeof window === 'undefined') return ''
   const token = readClassroomToken(bookingId)
-  return token ? `${window.location.origin}${classroomRoute(bookingId)}#token=${encodeURIComponent(token)}` : ''
+  return token ? `${publicSiteOrigin()}${classroomRoute(bookingId)}#token=${encodeURIComponent(token)}` : ''
 }
 
 export function onlineClassroomErrorMessage(error: unknown): string {

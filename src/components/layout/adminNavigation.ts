@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   BarChart2,
   Bell,
+  BellRing,
   BookOpen,
   BriefcaseBusiness,
   Calculator,
@@ -148,6 +149,7 @@ export const adminNavigationGroups: AdminNavGroup[] = [
     activePrefixes: [
       '/admin/evaluations',
       '/admin/student-alerts',
+      '/admin/low-session-notices',
       '/admin/quota-reconcile',
       '/admin/student-experience',
       '/admin/payroll',
@@ -158,6 +160,7 @@ export const adminNavigationGroups: AdminNavGroup[] = [
     items: [
       { to: '/admin/evaluations', icon: ClipboardCheck, label: 'Đánh giá học viên' },
       { to: '/admin/student-alerts', icon: AlertTriangle, label: 'Cảnh báo học viên', badge: 'studentAlerts' },
+      { to: '/admin/low-session-notices', icon: BellRing, label: 'Báo sắp hết buổi' },
       { to: '/admin/overdue-bookings', icon: AlertCircle, label: 'Ca học quá hạn' },
       { to: '/admin/booking-ledger-repair', icon: ListChecks, label: 'Đồng bộ ca đã duyệt' },
       { to: '/admin/quota-reconcile', icon: Calculator, label: 'Đối soát quỹ buổi' },
@@ -191,7 +194,7 @@ export function canAccessAdminNavItem(
   if (item.to === '/admin/notifications' && role !== 'admin') return false
   if (item.to === '/admin/customer-leads' && role === 'teacher_manager') return false
   if (role === 'student_manager' && (item.to.startsWith('/admin/teachers') || item.to.startsWith('/admin/contracts'))) return false
-  if (role === 'teacher_manager' && (item.to.startsWith('/admin/students') || item.to.startsWith('/admin/offline-classes') || item.to.startsWith('/admin/student-alerts') || item.to === '/admin/class-hunting' || item.to === '/admin/booking-ledger-repair')) return false
+  if (role === 'teacher_manager' && (item.to.startsWith('/admin/students') || item.to.startsWith('/admin/offline-classes') || item.to.startsWith('/admin/student-alerts') || item.to === '/admin/low-session-notices' || item.to === '/admin/class-hunting' || item.to === '/admin/booking-ledger-repair')) return false
   return true
 }
 

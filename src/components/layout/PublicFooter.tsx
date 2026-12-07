@@ -173,8 +173,11 @@ export function PublicFooter() {
         </section>
       </div>
 
-      <div className="mx-auto w-full max-w-7xl border-t border-slate-200/70 py-5 text-center text-xs font-medium leading-5 text-slate-500 sm:text-left">
-        © 2026 123English. All rights reserved.
+      <div className="mx-auto flex w-full max-w-7xl flex-col items-center gap-2 border-t border-slate-200/70 py-5 text-center text-xs font-medium leading-5 text-slate-500 sm:flex-row sm:justify-between sm:text-left">
+        <span>© 2026 123English. All rights reserved.</span>
+        <a href="/chinh-sach-bao-mat" className="inline-flex min-h-9 items-center font-semibold text-slate-600 underline-offset-4 hover:text-[#0D8FC7] hover:underline">
+          {L('Chính sách bảo mật', 'Privacy Policy')}
+        </a>
       </div>
     </footer>
   )

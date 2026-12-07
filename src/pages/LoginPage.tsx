@@ -14,6 +14,7 @@ import { NationalBrandStory } from '@/components/landing/NationalBrandStory'
 import { PublicFaq } from '@/components/landing/PublicFaq'
 import { LatestNewsSection } from '@/components/landing/LatestNewsSection'
 import { PressCoverage } from '@/components/landing/PressCoverage'
+import { isNativeApp } from '@/lib/nativeApp'
 
 function buildLoginSchema(lang: 'vi' | 'en') {
   return z.object({
@@ -28,6 +29,7 @@ type LoginData = z.infer<ReturnType<typeof buildLoginSchema>>
 export function LoginPage() {
   const { t, lang } = useLanguageStore()
   const L = (vi: string, en: string) => (lang === 'en' ? en : vi)
+  const nativeApp = isNativeApp()
   const navigate = useNavigate()
   const [showPassword, setShowPassword] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
@@ -235,19 +237,32 @@ export function LoginPage() {
               <Info className="w-3.5 h-3.5 text-slate-400" />
               {t('landing.login_note')}
             </div>
+            {nativeApp && (
+              <a
+                href="/chinh-sach-bao-mat"
+                className="mt-3 flex min-h-9 items-center justify-center text-xs font-semibold text-slate-500 underline-offset-4 hover:text-slate-800 hover:underline"
+              >
+                {L('Chính sách bảo mật', 'Privacy Policy')}
+              </a>
+            )}
           </div>
         </div>
         </section>
       </main>
 
-      <NationalBrandStory />
+      {/* Trong app iOS/Android chỉ giữ phần đăng nhập; các khối giới thiệu là của website. */}
+      {!nativeApp && (
+        <>
+          <NationalBrandStory />
 
-      <PressCoverage />
-      <LatestNewsSection />
+          <PressCoverage />
+          <LatestNewsSection />
 
-      {/* Compact Footer */}
-      <PublicFaq />
-      <PublicFooter />
+          {/* Compact Footer */}
+          <PublicFaq />
+          <PublicFooter />
+        </>
+      )}
 
       {/* Login Modal */}
       <Modal

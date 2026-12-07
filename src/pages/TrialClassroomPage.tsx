@@ -83,6 +83,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { toast } from '@/stores/toastStore'
 import { useLang, useLanguageStore } from '@/stores/languageStore'
 import { localizeClassroomServerMessage } from '@/lib/classroomServerMessagesEn'
+import { publicSiteOrigin } from '@/lib/nativeApp'
 
 /** Chữ theo ngôn ngữ hiện tại (dùng được ngoài component); các component gọi useLang() để vẽ lại khi đổi. */
 const tl = (vi: string, en: string) => (useLanguageStore.getState().lang === 'en' ? en : vi)
@@ -164,7 +165,7 @@ function fullJoinUrl(trialClassId: string, serverUrl?: string): string {
   const fallback = `/lop-hoc-thu/${encodeURIComponent(trialClassId)}`
   const candidate = serverUrl || fallback
   if (/^https?:\/\//i.test(candidate)) return candidate
-  return typeof window === 'undefined' ? candidate : `${window.location.origin}${candidate.startsWith('/') ? candidate : `/${candidate}`}`
+  return typeof window === 'undefined' ? candidate : `${publicSiteOrigin()}${candidate.startsWith('/') ? candidate : `/${candidate}`}`
 }
 
 function parseGiftMessage(raw: string): GiftEvent | null {

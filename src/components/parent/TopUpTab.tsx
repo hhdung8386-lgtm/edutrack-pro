@@ -16,6 +16,7 @@ export function TopUpTab({
   heldMinutesOverride,
   remainingMinutesOverride,
   availableMinutesOverride,
+  purchasesEnabled = true,
 }: {
   student: Student
   lang: string
@@ -23,6 +24,11 @@ export function TopUpTab({
   heldMinutesOverride?: number
   remainingMinutesOverride?: number
   availableMinutesOverride?: number
+  /**
+   * false = chỉ xem số dư và lịch sử, ẩn chọn gói/chuyển khoản. Dùng cho bản app
+   * trên App Store/Google Play (mua hàng số trong app phải qua cổng của kho ứng dụng).
+   */
+  purchasesEnabled?: boolean
 }) {
   const [settings, setSettings] = useState<PaymentSettings | null>(null)
   const [packages, setPackages] = useState<TopUpPackage[]>([])
@@ -168,6 +174,7 @@ export function TopUpTab({
         </button>
       </div>
 
+      {purchasesEnabled && (<>
       {/* Chọn gói học */}
       <div className="flex items-center justify-between px-1">
         <h2 className="text-lg font-black tracking-tight text-slate-950">{lang === 'vi' ? 'Chọn gói học' : 'Choose a package'}</h2>
@@ -272,6 +279,8 @@ export function TopUpTab({
           : (lang === 'vi' ? 'Mỗi buổi học 25 phút. Học viên có thể linh hoạt lựa chọn thời lượng khi đặt lịch.' : 'Each lesson is 25 minutes. Students can flexibly choose the lesson length when booking.')}
       </p>
 
+      </>)}
+
       {/* Lịch sử nạp & sử dụng (preview) */}
       <div className="flex items-center justify-between px-1 pt-1">
         <h2 className="text-lg font-black tracking-tight text-slate-950">{lang === 'vi' ? 'Lịch sử nạp & sử dụng' : 'Top-up & usage history'}</h2>
@@ -296,7 +305,7 @@ export function TopUpTab({
       </div>
 
       {/* MODAL: bấm "Nạp kim cương" mới hiện thanh toán chuyển khoản */}
-      {showPayment && (
+      {purchasesEnabled && showPayment && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 backdrop-blur-sm sm:items-center" onClick={() => setShowPayment(false)}>
           <div className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[28px] bg-white shadow-2xl sm:rounded-[28px]" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">

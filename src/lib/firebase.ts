@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase/app'
-import { getAuth } from 'firebase/auth'
+import { browserLocalPersistence, getAuth, indexedDBLocalPersistence, initializeAuth, type Auth } from 'firebase/auth'
+import { Capacitor } from '@capacitor/core'
 import { initializeFirestore, collection, getDocs, query, where } from 'firebase/firestore'
 import { getStorage } from 'firebase/storage'
 
@@ -15,8 +16,16 @@ export const firebaseConfig = {
 const app = initializeApp(firebaseConfig)
 const secondaryApp = initializeApp(firebaseConfig, "Secondary")
 
-export const auth = getAuth(app)
-export const secondaryAuth = getAuth(secondaryApp)
+// Trong app iOS/Android, getAuth() mặc định nạp bộ đăng nhập popup/redirect
+// (iframe Google) — WebView không chạy được nên đăng nhập treo. Bản app chỉ
+// dùng email/mật khẩu nên khởi tạo Auth không kèm bộ đó. Web giữ nguyên getAuth().
+function createAuth(firebaseApp: typeof app): Auth {
+  if (!Capacitor.isNativePlatform()) return getAuth(firebaseApp)
+  return initializeAuth(firebaseApp, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] })
+}
+
+export const auth = createAuth(app)
+export const secondaryAuth = createAuth(secondaryApp)
 export const db = initializeFirestore(app, {
   experimentalAutoDetectLongPolling: true,
 })

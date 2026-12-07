@@ -22,6 +22,7 @@ import {
   type EvaluationFormType,
 } from '@/lib/evaluationOptions'
 import { EVALUATION_REWARD_AMOUNT, EVALUATION_REWARD_CURRENCY, formatMoney } from '@/lib/constants'
+import { publicSiteOrigin } from '@/lib/nativeApp'
 
 interface Evaluation {
   id: string
@@ -436,7 +437,7 @@ export default function TeacherEvaluationsPage() {
   }
 
   const copyShareLink = async (id: string) => {
-    const url = `${window.location.origin}/evaluation/${id}`
+    const url = `${publicSiteOrigin()}/evaluation/${id}`
     try {
       await navigator.clipboard.writeText(url)
       toast.success(tr('Đã sao chép link chia sẻ cho phụ huynh', 'Parent share link copied'))

@@ -23,6 +23,7 @@ const StudentsPage = lazy(() => import('@/pages/admin/StudentsPage').then(m => (
 const GroupClassesPage = lazy(() => import('@/pages/admin/GroupClassesPage').then(m => ({ default: m.GroupClassesPage })))
 const StudentDetailPage = lazy(() => import('@/pages/admin/StudentDetailPage').then(m => ({ default: m.StudentDetailPage })))
 const StudentAlertsPage = lazy(() => import('@/pages/admin/StudentAlertsPage').then(m => ({ default: m.StudentAlertsPage })))
+const LowSessionNoticesPage = lazy(() => import('@/pages/admin/LowSessionNoticesPage').then(m => ({ default: m.LowSessionNoticesPage })))
 const TeachersPage = lazy(() => import('@/pages/admin/TeachersPage').then(m => ({ default: m.TeachersPage })))
 const TeacherDetailPage = lazy(() => import('@/pages/admin/TeacherDetailPage').then(m => ({ default: m.TeacherDetailPage })))
 const TeacherAvailabilityPage = lazy(() => import('@/pages/admin/TeacherAvailabilityPage').then(m => ({ default: m.TeacherAvailabilityPage })))
@@ -68,6 +69,7 @@ const ChuongTrinhHocPage = lazy(() => import('@/pages/ChuongTrinhHocPage').then(
 const CurriculumLevelPage = lazy(() => import('@/pages/CurriculumLevelPage').then(m => ({ default: m.CurriculumLevelPage })))
 const ChuongTrinhCaNhanHoaPage = lazy(() => import('@/pages/ChuongTrinhCaNhanHoaPage').then(m => ({ default: m.ChuongTrinhCaNhanHoaPage })))
 const LienHePage = lazy(() => import('@/pages/LienHePage').then(m => ({ default: m.LienHePage })))
+const ChinhSachBaoMatPage = lazy(() => import('@/pages/ChinhSachBaoMatPage').then(m => ({ default: m.ChinhSachBaoMatPage })))
 const PublicTeacherProfilePage = lazy(() => import('@/pages/PublicTeacherProfilePage').then(m => ({ default: m.PublicTeacherProfilePage })))
 const PublicTeachersPage = lazy(() => import('@/pages/PublicTeachersPage').then(m => ({ default: m.PublicTeachersPage })))
 const PublicEvaluationPage = lazy(() => import('@/pages/PublicEvaluationPage'))
@@ -128,6 +130,7 @@ function App() {
           <Route path="/chuong-trinh-hoc/:curriculumId/level/:level" element={<CurriculumLevelPage />} />
           <Route path="/chuong-trinh-ca-nhan-hoa" element={<ChuongTrinhCaNhanHoaPage />} />
           <Route path="/lien-he" element={<LienHePage />} />
+          <Route path="/chinh-sach-bao-mat" element={<ChinhSachBaoMatPage />} />
           <Route path="/hoc-thu-mien-phi" element={<HocThuMienPhiPage />} />
           <Route path="/bai-viet" element={<BaiVietPage />} />
           <Route path="/bai-viet/:slug" element={<BaiVietChiTietPage />} />
@@ -165,6 +168,7 @@ function App() {
             <Route path="students/flexible" element={<StudentsPage key="flexible" learningScheduleType="flexible" />} />
             <Route path="students/trial" element={<CustomerLeadsPage view="trial" />} />
             <Route path="student-alerts" element={<StudentAlertsPage />} />
+            <Route path="low-session-notices" element={<LowSessionNoticesPage />} />
             <Route path="students/:id" element={<StudentDetailPage />} />
             <Route path="teachers" element={<Navigate to="online" replace />} />
             <Route path="teachers/online" element={<TeachersPage category="online" />} />

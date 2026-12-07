@@ -10,6 +10,7 @@ import {
   type DocumentData, type QueryDocumentSnapshot,
 } from 'firebase/firestore'
 import { auth, db, secondaryAuth } from './firebase'
+import { clearNativeClassReminders } from './nativeApp'
 import { selectTeacherLoginIdentity } from './teacherLoginIdentity'
 
 const TEACHER_FIXED_PASSWORD = '1234560'
@@ -477,5 +478,6 @@ export async function resetTeacherPassword(teacherId: string) {
 }
 
 export async function signOut() {
+  clearNativeClassReminders()
   await firebaseSignOut(auth)
 }

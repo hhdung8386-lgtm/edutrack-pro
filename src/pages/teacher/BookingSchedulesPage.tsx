@@ -71,6 +71,7 @@ import {
 } from '@/lib/attendanceDeadline'
 import { recordTeacherClassroomEntry } from '@/lib/teacherClassroomEntry'
 import { classroomPilotEnabledFor } from '@/lib/classroomPilotSwitch'
+import { useNativeClassReminders } from '@/lib/nativeApp'
 
 const DAYS: DayOfWeek[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 const ATTENDANCE_SUBMISSION_SLOW_MS = 30_000
@@ -580,6 +581,9 @@ export function BookingSchedulesPage() {
     setBookingRequests(list)
     setConfirmedBookings(list.filter((booking) => booking.status === 'confirmed'))
   }, [olderConfirmedBookings, recentBookings, teacherId])
+
+  // Chỉ có tác dụng trong app iOS/Android: nhắc trước giờ dạy bằng thông báo trên máy.
+  useNativeClassReminders(confirmedBookings, 'teacher')
 
   // Hồ sơ học viên của các ca đang hiển thị (chỉ đọc những học viên chưa có).
   const studentIdsKey = useMemo(

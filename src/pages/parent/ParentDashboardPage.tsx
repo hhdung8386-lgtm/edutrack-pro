@@ -25,6 +25,7 @@ import { useLanguageStore } from '@/stores/languageStore'
 import { toast } from '@/stores/toastStore'
 import { RewardsTab } from '@/components/parent/RewardsTab'
 import { TopUpTab } from '@/components/parent/TopUpTab'
+import { clearNativeClassReminders, inAppPurchasesEnabled, useNativeClassReminders } from '@/lib/nativeApp'
 import { BookingExperienceTab, type TeacherRecommendation } from '@/components/parent/BookingExperienceTab'
 import { calculateLessonPoints, getBookingPoints, getLessonPoints, getTeacherPointsPer25Minutes } from '@/lib/points'
 import {
@@ -221,7 +222,7 @@ export function ParentDashboardPage() {
     }
   }
 
-  const reset = () => { setResult(null); setStudentCode(''); setError(''); clearSession(); navigate('/login') }
+  const reset = () => { setResult(null); setStudentCode(''); setError(''); clearSession(); clearNativeClassReminders(); navigate('/login') }
 
   if (autoLoading) {
     return (
@@ -1736,6 +1737,8 @@ function ParentView({ student, lessons, bookings, onBack, onBookingCancelled, on
       })
   }, [bookings, todayISO])
   const nextBooking = upcomingBookings[0] || null
+  // Chỉ có tác dụng trong app iOS/Android: nhắc trước giờ học bằng thông báo trên máy.
+  useNativeClassReminders(upcomingBookings, 'student')
 
   // ─── Subject packages (with legacy fallback) ─────────────────────
   const subjectPackages = useMemo(() => {
@@ -2324,6 +2327,7 @@ function ParentView({ student, lessons, bookings, onBack, onBookingCancelled, on
             heldMinutesOverride={pHeldMin}
             remainingMinutesOverride={pRemainingMin}
             availableMinutesOverride={pAvailableMin}
+            purchasesEnabled={inAppPurchasesEnabled()}
           />
         )}
         {tab === 'history' && (
