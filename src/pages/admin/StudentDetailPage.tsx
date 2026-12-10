@@ -21,7 +21,7 @@ import { toast } from '@/stores/toastStore'
 import { useAuthStore } from '@/stores/authStore'
 import { formatMoney, formatPricePerMinute, getSessionLevel, SESSION_LEVEL_TEXT_CLASS } from '@/lib/constants'
 import { DiamondPointsIcon } from '@/components/shared/DiamondPointsIcon'
-import { calculateLessonPoints, getBookingPoints, getLessonPoints, normalizePointsPer25Minutes } from '@/lib/points'
+import { calculateLessonPoints, getBookingPoints, getCourseRatePer25Minutes, getLessonPoints, normalizePointsPer25Minutes } from '@/lib/points'
 import { courseDeletionBlock, courseDeletionBlockMessage, studentFieldsAfterCourseRemoval } from '@/lib/courseDeletion'
 import { getCanonicalSubjectRate, getCountryRate } from '@/lib/countryPricing'
 import { teacherDisplayName } from '@/lib/teacherDisplay'
@@ -170,7 +170,9 @@ export function StudentDetailPage() {
     teacherCountry: Record<string, string>
     teacherPoints: Record<string, number>
     teacherLabel: Record<string, string>
-  }>({ subjectPrice: {}, teacherLevel: {}, teacherUid: {}, teacherCountry: {}, teacherPoints: {}, teacherLabel: {} })
+    /** Gia sư không còn hồ sơ (đã xóa) — không được coi là giá mặc định 25. */
+    missingTeacherIds: Record<string, true>
+  }>({ subjectPrice: {}, teacherLevel: {}, teacherUid: {}, teacherCountry: {}, teacherPoints: {}, teacherLabel: {}, missingTeacherIds: {} })
   const [recalcLesson, setRecalcLesson] = useState<{
     lesson: Lesson
     newPrice: number
@@ -260,6 +262,7 @@ export function StudentDetailPage() {
           data?.country ?? 'VN',
           data?.pointsPer25Minutes ?? 25,
           teacherDisplayName(data?.code, data?.name),
+          !t.exists(),
         ] as const
       }))),
     ]).then(([subjs, tchrs]) => {
@@ -271,14 +274,16 @@ export function StudentDetailPage() {
       const teacherCountry: Record<string, string> = {}
       const teacherPoints: Record<string, number> = {}
       const teacherLabel: Record<string, string> = {}
-      tchrs.forEach(([k, lv, uid, country, points, displayName]) => {
+      const missingTeacherIds: Record<string, true> = {}
+      tchrs.forEach(([k, lv, uid, country, points, displayName, missing]) => {
+        if (missing) missingTeacherIds[k] = true
         teacherLevel[k] = lv as number
         teacherUid[k] = uid as string
         teacherCountry[k] = country as string
         teacherPoints[k] = Number(points) || 25
         teacherLabel[k] = displayName
       })
-      setLiveRates({ subjectPrice, teacherLevel, teacherUid, teacherCountry, teacherPoints, teacherLabel })
+      setLiveRates({ subjectPrice, teacherLevel, teacherUid, teacherCountry, teacherPoints, teacherLabel, missingTeacherIds })
     })
     return () => { cancelled = true }
   }, [lessons.length, student?.subjectId])
@@ -691,9 +696,19 @@ export function StudentDetailPage() {
         }]
       : []
 
+  // Buổi cũ không lưu giá của gia sư ĐÃ XÓA: lấy đơn giá của chính khóa học
+  // (kim cương ÷ phút đăng ký) thay vì mặc định 25 — nếu không, bấm "Đồng bộ"
+  // sẽ trả lại kim cương ảo (vd HS8K0MOM: GV Nam Phi 35 bị tính 25 → dư 140).
+  const courseRateBySubject = new Map(
+    storedSubjects.map((pkg) => [pkg.subjectId, getCourseRatePer25Minutes(pkg.batches)] as const),
+  )
   const lessonFundPoints = (lesson: Lesson) => getLessonPoints(
     lesson,
-    { pointsPer25Minutes: liveRates.teacherPoints[lesson.teacherId] },
+    {
+      pointsPer25Minutes: liveRates.missingTeacherIds[lesson.teacherId]
+        ? (courseRateBySubject.get(lesson.subjectId) ?? liveRates.teacherPoints[lesson.teacherId])
+        : liveRates.teacherPoints[lesson.teacherId],
+    },
   )
   const sumMinutes = (ls: Lesson[]) => ls.reduce((acc, l) => acc + lessonFundPoints(l), 0)
   const sessionCount = (minutes: number, minutesPerSession: number) => {

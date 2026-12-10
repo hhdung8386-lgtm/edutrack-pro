@@ -90,3 +90,30 @@ export function getBookingPoints(
     getTeacherPointsPer25Minutes(teacher),
   )
 }
+
+/**
+ * Đơn giá kim cương/25 phút của CHÍNH khóa học, suy từ các đợt đã đăng ký
+ * (tổng kim cương ÷ tổng phút học × 25). Ví dụ khóa Giáo Viên Nam Phi
+ * 925 phút = 1.295 kim cương → 35.
+ *
+ * Dùng làm giá dự phòng cho buổi học cũ không lưu giá (không có
+ * `pointsPer25Minutes`/`points`) khi hồ sơ gia sư đã bị xóa: nếu rơi về
+ * mặc định 25 thì quỹ đã dùng bị tính thiếu và học viên "dư ảo" kim cương.
+ */
+export function getCourseRatePer25Minutes(
+  batches?: ReadonlyArray<{ learningMinutes?: number | null; diamonds?: number | null }> | null,
+): number | undefined {
+  if (!batches || batches.length === 0) return undefined
+  let minutes = 0
+  let diamonds = 0
+  for (const batch of batches) {
+    const m = Number(batch?.learningMinutes)
+    const d = Number(batch?.diamonds)
+    if (!Number.isFinite(m) || !Number.isFinite(d) || m <= 0 || d <= 0) continue
+    minutes += m
+    diamonds += d
+  }
+  if (minutes <= 0 || diamonds <= 0) return undefined
+  const rate = Math.round((diamonds / minutes) * 25)
+  return rate > 0 ? rate : undefined
+}

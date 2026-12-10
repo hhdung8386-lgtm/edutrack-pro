@@ -28,6 +28,7 @@
     "test:admin-classroom-link": "node --experimental-strip-types --test tests/adminClassroomLink.test.ts",
     "test:booking-reminder": "node --experimental-strip-types --test tests/bookingReminder.test.ts",
     "test:low-session-notice": "node --experimental-strip-types --test tests/lowSessionNotice.test.ts",
+    "test:course-rate-fallback": "node --experimental-strip-types --test tests/courseRateFallback.test.ts",
     "test:native-class-reminders": "node --experimental-strip-types --test tests/nativeClassReminders.test.ts",
     "test:teacher-checkin": "node --experimental-strip-types --test tests/teacherCheckin.test.ts",
     "test:student-list": "node --experimental-strip-types --test tests/studentList.test.ts",
