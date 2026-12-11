@@ -9,6 +9,11 @@ export const CUSTOMER_LEAD_STATUSES: CustomerLeadStatus[] = ['new', 'contacted',
 export const CUSTOMER_LEAD_SOURCES = {
   'hoc-thu-mien-phi': { label: 'Học thử miễn phí', path: '/hoc-thu-mien-phi' },
   'lien-he': { label: 'Liên hệ', path: '/lien-he' },
+  // Infinity Education (giasutoannang) dùng chung trang quản trị này; các form
+  // đó ghi qua Cloud Function submitWebsiteLead, không qua rule public.
+  'infinity-hoc-thu': { label: 'Infinity · Học thử', path: 'https://giasutoannang.vercel.app/1-on-1-class' },
+  'infinity-ung-tuyen': { label: 'Infinity · Ứng tuyển gia sư', path: 'https://giasutoannang.vercel.app/careers' },
+  'infinity-lien-he': { label: 'Infinity · Đăng ký khác', path: 'https://giasutoannang.vercel.app/' },
 } as const
 
 export type CustomerLeadSource = keyof typeof CUSTOMER_LEAD_SOURCES

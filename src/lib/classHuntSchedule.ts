@@ -19,7 +19,11 @@ export interface ClassHuntTeacherRequirements {
   gender: ClassHuntTeacherGender
   /** "Lớp Offline" = only tutors with the offline teaching format can claim. Missing = online. */
   teachingFormat?: ClassHuntTeachingFormat
+  /** Lớp Offline only: ward/district + city shown to tutors and on the public site. */
+  teachingAddress?: string
 }
+
+export const CLASS_HUNT_TEACHING_ADDRESS_MAX_LENGTH = 160
 
 export const CLASS_HUNT_TEACHING_FORMAT_LABELS: Record<ClassHuntTeachingFormat, string> = {
   online: 'Lớp Online',

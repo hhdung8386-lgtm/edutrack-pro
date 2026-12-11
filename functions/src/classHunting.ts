@@ -66,7 +66,14 @@ export interface ClassHuntTeacherRequirements {
    * keeps every historical offer and its claim rule unchanged.
    */
   teachingFormat?: 'offline'
+  /**
+   * Lớp Offline only: where the lessons happen (ward/district + city), shown
+   * to tutors and on the public "Lớp đang mở" page. Never a full home address.
+   */
+  teachingAddress?: string
 }
+
+export const CLASS_HUNT_TEACHING_ADDRESS_MAX_LENGTH = 160
 
 export type ClassHuntTeachingFormat = 'online' | 'offline'
 
@@ -528,7 +535,7 @@ export function normalizeClassHuntTeacherRequirements(value: unknown): ClassHunt
   if (typeof value !== 'object' || Array.isArray(value)) {
     throw new ClassHuntValidationError('CLASS_HUNT_TEACHER_REQUIREMENTS_INVALID', 'Yêu cầu giáo viên không hợp lệ.')
   }
-  const raw = value as { teacherTypes?: unknown; gender?: unknown; teachingFormat?: unknown }
+  const raw = value as { teacherTypes?: unknown; gender?: unknown; teachingFormat?: unknown; teachingAddress?: unknown }
   const types = raw.teacherTypes === undefined ? [...CLASS_HUNT_TEACHER_TYPES] : raw.teacherTypes
   if (!Array.isArray(types) || types.some((type) => !CLASS_HUNT_TEACHER_TYPES.includes(type as ClassHuntTeacherType))) {
     throw new ClassHuntValidationError('CLASS_HUNT_TEACHER_REQUIREMENTS_INVALID', 'Loại giáo viên yêu cầu không hợp lệ.')
@@ -547,7 +554,28 @@ export function normalizeClassHuntTeacherRequirements(value: unknown): ClassHunt
   if (format !== 'online' && format !== 'offline') {
     throw new ClassHuntValidationError('CLASS_HUNT_TEACHER_REQUIREMENTS_INVALID', 'Hình thức lớp phải là Lớp Online hoặc Lớp Offline.')
   }
-  return format === 'offline' ? { teacherTypes, gender, teachingFormat: 'offline' } : { teacherTypes, gender }
+  if (format !== 'offline') return { teacherTypes, gender }
+  const address = normalizeClassHuntTeachingAddress(raw.teachingAddress)
+  return address
+    ? { teacherTypes, gender, teachingFormat: 'offline', teachingAddress: address }
+    : { teacherTypes, gender, teachingFormat: 'offline' }
+}
+
+/** Optional one-line place for an offline class; empty = not given. */
+export function normalizeClassHuntTeachingAddress(value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined
+  if (typeof value !== 'string') {
+    throw new ClassHuntValidationError('CLASS_HUNT_TEACHER_REQUIREMENTS_INVALID', 'Địa chỉ dạy không hợp lệ.')
+  }
+  const address = value.replace(/\s+/g, ' ').trim()
+  if (!address) return undefined
+  if (address.length > CLASS_HUNT_TEACHING_ADDRESS_MAX_LENGTH) {
+    throw new ClassHuntValidationError(
+      'CLASS_HUNT_TEACHER_REQUIREMENTS_INVALID',
+      `Địa chỉ dạy tối đa ${CLASS_HUNT_TEACHING_ADDRESS_MAX_LENGTH} ký tự.`,
+    )
+  }
+  return address
 }
 
 /** "online" for every offer that does not explicitly ask for an offline tutor. */
@@ -632,6 +660,7 @@ export function normalizeClassHuntStudentAudience(value: unknown): ClassHuntStud
 export function sameClassHuntTeacherRequirements(left: ClassHuntTeacherRequirements, right: ClassHuntTeacherRequirements): boolean {
   return left.gender === right.gender
     && classHuntTeachingFormat(left) === classHuntTeachingFormat(right)
+    && (left.teachingAddress || '') === (right.teachingAddress || '')
     && left.teacherTypes.length === right.teacherTypes.length
     && left.teacherTypes.every((type, index) => type === right.teacherTypes[index])
 }
@@ -1705,5 +1734,118 @@ export function sanitizeClassHuntForTeacher(input: {
     ...(classHuntCompensation ? {
       classHuntCompensation: { ...classHuntCompensation },
     } : {}),
+  }
+}
+
+/* ------------------------------------------------------------------------ */
+/* Public "Lớp đang mở" feed (Infinity Education site).                      */
+/* Anonymous readers get only what helps a tutor decide to log in and claim: */
+/* no student identity, no pay figure, no claiming tutor, no contact detail. */
+/* ------------------------------------------------------------------------ */
+
+const PUBLIC_DAY_ORDER: ClassHuntDay[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+
+export interface ClassHuntPublicWeeklyBlock {
+  day: ClassHuntDay
+  start: string
+  end: string
+  minutes: number
+}
+
+export interface ClassHuntPublicOffer {
+  code: string
+  subjectName: string
+  studentAudience?: ClassHuntStudentAudience
+  teachingFormat: ClassHuntTeachingFormat
+  teachingAddress?: string
+  gender: ClassHuntTeacherGender
+  teacherTypes: ClassHuntTeacherType[]
+  weekly: ClassHuntPublicWeeklyBlock[]
+  lessonCount: number
+  totalMinutes: number
+  firstDate: string
+  note?: string
+}
+
+/** Short, non-secret display code ("Mã lớp") derived from the random hunt id. */
+export function classHuntPublicCode(huntId: string): string {
+  const tail = huntId.replace(/^hunt_/, '').replace(/[^A-Za-z0-9]/g, '')
+  return tail.slice(-6).toUpperCase()
+}
+
+/**
+ * The weekly timetable as tutors read it: back-to-back 25-minute lessons on
+ * the same day and start pattern merge into one block (20:00 + 20:30 →
+ * 20:00–20:55, 50 phút).
+ */
+export function classHuntPublicWeekly(sessions: Pick<ClassHuntSession, 'day' | 'requestedStart' | 'requestedEnd' | 'requestedMinutes'>[]): ClassHuntPublicWeeklyBlock[] {
+  const byDay = new Map<ClassHuntDay, Map<string, { end: string; minutes: number }>>()
+  for (const session of sessions) {
+    const starts = byDay.get(session.day) ?? new Map<string, { end: string; minutes: number }>()
+    starts.set(session.requestedStart, { end: session.requestedEnd, minutes: session.requestedMinutes })
+    byDay.set(session.day, starts)
+  }
+  const blocks: ClassHuntPublicWeeklyBlock[] = []
+  for (const day of PUBLIC_DAY_ORDER) {
+    const starts = byDay.get(day)
+    if (!starts) continue
+    const ordered = [...starts.entries()].sort(([left], [right]) => timeToMinutes(left) - timeToMinutes(right))
+    let current: ClassHuntPublicWeeklyBlock | null = null
+    for (const [start, { end, minutes }] of ordered) {
+      // The slot grid steps 30 minutes (25' lesson + 5' break).
+      if (current && timeToMinutes(start) - timeToMinutes(current.end) <= 5) {
+        current.end = end
+        current.minutes += minutes
+        continue
+      }
+      if (current) blocks.push(current)
+      current = { day, start, end, minutes }
+    }
+    if (current) blocks.push(current)
+  }
+  return blocks
+}
+
+const PUBLIC_NOTE_MAX_LENGTH = 240
+
+/** Removes anything contact-like before a note leaves for the public site. */
+export function scrubClassHuntPublicNote(note: string | undefined): string | undefined {
+  if (!note) return undefined
+  const cleaned = note
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '')
+    .replace(/(https?:\/\/|www\.)\S+/gi, '')
+    .replace(/(?:\+?\d[\s.\-()]*){8,}/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!cleaned) return undefined
+  return cleaned.length > PUBLIC_NOTE_MAX_LENGTH ? `${cleaned.slice(0, PUBLIC_NOTE_MAX_LENGTH - 1).trimEnd()}…` : cleaned
+}
+
+export function serializeClassHuntPublicOffer(hunt: {
+  id: string
+  subjectName: string
+  sessions: ClassHuntSession[]
+  teacherRequirements: ClassHuntTeacherRequirements
+  studentAudience?: ClassHuntStudentAudience
+  note?: string
+}): ClassHuntPublicOffer {
+  const format = classHuntTeachingFormat(hunt.teacherRequirements)
+  const note = scrubClassHuntPublicNote(hunt.note)
+  const firstDate = hunt.sessions.reduce((min, session) => (session.dateISO < min ? session.dateISO : min), hunt.sessions[0]?.dateISO ?? '')
+  return {
+    code: classHuntPublicCode(hunt.id),
+    subjectName: hunt.subjectName,
+    ...(hunt.studentAudience ? { studentAudience: hunt.studentAudience } : {}),
+    teachingFormat: format,
+    ...(format === 'offline' && hunt.teacherRequirements.teachingAddress
+      ? { teachingAddress: hunt.teacherRequirements.teachingAddress }
+      : {}),
+    gender: hunt.teacherRequirements.gender,
+    teacherTypes: [...hunt.teacherRequirements.teacherTypes],
+    weekly: classHuntPublicWeekly(hunt.sessions),
+    lessonCount: hunt.sessions.length,
+    totalMinutes: hunt.sessions.reduce((sum, session) => sum + session.requestedMinutes, 0),
+    firstDate,
+    ...(note ? { note } : {}),
   }
 }

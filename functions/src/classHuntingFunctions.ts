@@ -1,6 +1,6 @@
 import { FieldValue, Firestore, Timestamp, type DocumentData, type QueryDocumentSnapshot, type Transaction } from 'firebase-admin/firestore'
 import { logger } from 'firebase-functions'
-import { HttpsError, onCall } from 'firebase-functions/v2/https'
+import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https'
 import {
   CLASS_HUNT_PUBLISH_REQUESTS_COLLECTION,
   CLASS_HUNT_SCHEMA_VERSION,
@@ -15,6 +15,8 @@ import {
   classHuntLessonPoints,
   classHuntPromoPointsPer25Minutes,
   classHuntPublicSlot,
+  classHuntPublicCode,
+  serializeClassHuntPublicOffer,
   classHuntPublishFingerprint,
   classHuntPublishRetryMatches,
   classHuntPublishRequestDocumentId,
@@ -1601,7 +1603,14 @@ export const updateClassHunt = onCall({
     const existing = await huntRef.get()
     const storedRequirements = (existing.data() || {}).teacherRequirements as Record<string, unknown> | undefined
     if (storedRequirements?.teachingFormat === 'offline') {
-      teacherRequirements = { ...teacherRequirements, teachingFormat: 'offline' }
+      const storedAddress = typeof storedRequirements.teachingAddress === 'string'
+        ? storedRequirements.teachingAddress
+        : ''
+      teacherRequirements = {
+        ...teacherRequirements,
+        teachingFormat: 'offline',
+        ...(storedAddress ? { teachingAddress: storedAddress } : {}),
+      }
     }
   }
   const { activeTeacherCount, matchingTeacherCount } = await countClassHuntAudience(teacherRequirements)
@@ -2137,5 +2146,82 @@ export const claimClassHunt = onCall({
     idempotent: result.idempotent,
     outcome: 'claimed',
     status: 'claimed',
+  }
+})
+
+/* ------------------------------------------------------------------------ */
+/* Public "Lớp đang mở" feed for the Infinity Education site.                */
+/* ------------------------------------------------------------------------ */
+
+const PUBLIC_CLASS_HUNT_ORIGINS = [
+  /^https:\/\/giasutoannang(-[a-z0-9-]+)?\.vercel\.app$/,
+  /^https:\/\/([a-z0-9-]+\.)*123english\.edu\.vn$/,
+  /^http:\/\/localhost(:\d+)?$/,
+]
+
+/**
+ * Anonymous, read-only list of open offers plus offers taken in the last few
+ * days. It reads no student, pay or tutor document and returns only the
+ * fields serializeClassHuntPublicOffer whitelists. Edge caches (the site's
+ * /api/classes) absorb traffic; this function scans at most one bounded query
+ * per call.
+ */
+export const publicClassHunts = onRequest({
+  region: 'asia-southeast1',
+  timeoutSeconds: 20,
+  memory: '256MiB',
+  maxInstances: 3,
+  concurrency: 40,
+  invoker: 'public',
+  cors: PUBLIC_CLASS_HUNT_ORIGINS,
+}, async (request, response) => {
+  if (request.method !== 'GET') {
+    response.status(405).json({ error: 'method_not_allowed' })
+    return
+  }
+  try {
+    const nowMs = Date.now()
+    const openSnapshot = await db.collection(CLASS_HUNTS_COLLECTION)
+      .where('expiresAtMs', '>', nowMs)
+      .orderBy('expiresAtMs', 'asc')
+      .limit(CLASS_HUNT_OPEN_SCAN_LIMIT)
+      .get()
+    const open = []
+    for (const document of openSnapshot.docs) {
+      try {
+        const hunt = requireStoredHunt(document.id, document.data() || {})
+        if (hunt.archivedAtMs !== undefined || effectiveClassHuntStatus(hunt, nowMs) !== 'open') continue
+        open.push({
+          ...serializeClassHuntPublicOffer(hunt),
+          expiresAt: isoFromMillis(hunt.expiresAtMs),
+          createdAt: isoFromMillis(hunt.createdAtMs),
+        })
+      } catch {
+        // Invalid offers are not safe to expose.
+      }
+      if (open.length === CLASS_HUNT_TEACHER_LIST_LIMIT) break
+    }
+    let claimed: Array<Record<string, unknown>> = []
+    try {
+      claimed = (await loadRecentClaimedClassHunts(nowMs)).map((hunt) => {
+        const offer = serializeClassHuntPublicOffer(hunt)
+        return {
+          code: classHuntPublicCode(hunt.id),
+          subjectName: offer.subjectName,
+          ...(offer.studentAudience ? { studentAudience: offer.studentAudience } : {}),
+          teachingFormat: offer.teachingFormat,
+          weekly: offer.weekly,
+          claimedAt: hunt.claimedAtMs ? isoFromMillis(hunt.claimedAtMs) : null,
+        }
+      })
+    } catch (claimedError) {
+      logger.warn('Public class hunt claimed list failed', { error: String(claimedError) })
+    }
+    response.set('Cache-Control', 'public, max-age=60, s-maxage=60')
+    response.status(200).json({ generatedAt: new Date(nowMs).toISOString(), open, claimed })
+  } catch (cause) {
+    logger.error('Public class hunt feed failed', { error: String(cause) })
+    response.set('Cache-Control', 'no-store')
+    response.status(500).json({ error: 'unavailable' })
   }
 })

@@ -1512,7 +1512,9 @@ export {
   updateClassHunt,
   claimClassHunt,
   markTeacherNotificationsRead,
+  publicClassHunts,
 } from './classHuntingFunctions'
+export { submitWebsiteLead } from './websiteLeadFunctions'
 
 export { createParentProfileBooking } from './parentProfileBookingFunctions'
 export { adminMarkStudentAbsent } from './adminBookingActionsFunctions'

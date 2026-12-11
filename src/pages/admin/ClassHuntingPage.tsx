@@ -63,6 +63,7 @@ import {
   CLASS_HUNT_TEACHER_TYPE_LABELS,
   CLASS_HUNT_TEACHER_TYPES,
   CLASS_HUNT_TEACHING_FORMAT_LABELS,
+  CLASS_HUNT_TEACHING_ADDRESS_MAX_LENGTH,
   classHuntTeachingFormat,
   classHuntSlotKey,
   classHuntSlotTimes,
@@ -297,10 +298,14 @@ function ClassOfferTypePicker({
 function ClassFormatPicker({
   value,
   onChange,
+  address,
+  onAddressChange,
   name = 'class-hunt-format',
 }: {
   value: ClassHuntTeachingFormat | ''
   onChange: (format: ClassHuntTeachingFormat) => void
+  address: string
+  onAddressChange: (address: string) => void
   name?: string
 }) {
   const card = 'flex min-h-[4.5rem] cursor-pointer items-center gap-3 rounded-2xl border p-3 text-left transition sm:p-4'
@@ -332,6 +337,24 @@ function ClassFormatPicker({
         </label>
       </div>
       {!value && <p className="text-xs font-semibold text-rose-600">Bắt buộc chọn Lớp Online hoặc Lớp Offline.</p>}
+      {value === 'offline' && (
+        <label className="block pt-1">
+          <span className="mb-1 block text-xs font-bold text-slate-700">
+            Địa chỉ dạy <span className="text-rose-600" aria-hidden="true">*</span>
+          </span>
+          <input
+            name={`${name}-address`}
+            value={address}
+            onChange={(event) => onAddressChange(event.target.value)}
+            maxLength={CLASS_HUNT_TEACHING_ADDRESS_MAX_LENGTH}
+            placeholder="VD: Phường Bảy Hiền, TP.HCM"
+            className="min-h-11 w-full rounded-xl border border-orange-200 bg-white px-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-orange-400 focus:ring-4 focus:ring-orange-100"
+          />
+          <span className="mt-1 block text-xs leading-5 text-slate-500">
+            Chỉ ghi phường/quận và thành phố, không ghi số nhà. Địa chỉ này hiện cho gia sư và trên trang "Lớp đang mở" của Infinity Education.
+          </span>
+        </label>
+      )}
     </fieldset>
   )
 }
@@ -361,6 +384,7 @@ export function ClassHuntingPage() {
   const [offerType, setOfferType] = useState<ClassOfferType | ''>('')
   const [promoDiscount, setPromoDiscount] = useState('')
   const [classFormat, setClassFormat] = useState<ClassHuntTeachingFormat | ''>('')
+  const [classAddress, setClassAddress] = useState('')
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   const [checking, setChecking] = useState(false)
@@ -383,6 +407,7 @@ export function ClassHuntingPage() {
   const [editOfferType, setEditOfferType] = useState<ClassOfferType>('standard')
   const [editPromoDiscount, setEditPromoDiscount] = useState('')
   const [editClassFormat, setEditClassFormat] = useState<ClassHuntTeachingFormat>('online')
+  const [editClassAddress, setEditClassAddress] = useState('')
   const [savingEdit, setSavingEdit] = useState(false)
 
   const lookupRequestRef = useRef(0)
@@ -504,6 +529,7 @@ export function ClassHuntingPage() {
       list.push(`Nhập mức giảm giá của lớp ưu đãi (số nguyên ${CLASS_HUNT_PROMO_DISCOUNT_MIN_PERCENT}–${CLASS_HUNT_PROMO_DISCOUNT_MAX_PERCENT}%).`)
     }
     if (!classFormat) list.push('Chọn hình thức lớp: Lớp Online hoặc Lớp Offline.')
+    if (classFormat === 'offline' && !classAddress.trim()) list.push('Lớp Offline: nhập địa chỉ dạy (phường/quận, thành phố).')
     if (weeklySlots.length === 0) list.push('Chọn ít nhất một slot học trong bảng.')
     if (!studentAudience) list.push('Chọn đối tượng học viên: Trẻ em, Thanh thiếu niên hoặc Người lớn.')
     if (!startDate || startDate < todayInVietnam()) list.push('Ngày bắt đầu phải từ hôm nay trở đi.')
@@ -522,7 +548,7 @@ export function ClassHuntingPage() {
     if (teacherTypes.length === 0) list.push('Chọn ít nhất một loại giáo viên.')
     if (note.trim().length > CLASS_HUNT_NOTE_MAX_LENGTH) list.push(`Ghi chú cho gia sư tối đa ${CLASS_HUNT_NOTE_MAX_LENGTH} ký tự.`)
     return list
-  }, [affordableSessions, availablePoints, classFormat, lookingUp, lookupStudent, note, offerType, plan.length, promoDiscountValid, slotDiamonds, requestedSessions, selectedStudent, selectedSubject, sessionMode, startDate, studentAudience, teacherTypes.length, weeklySlots.length])
+  }, [affordableSessions, availablePoints, classAddress, classFormat, lookingUp, lookupStudent, note, offerType, plan.length, promoDiscountValid, slotDiamonds, requestedSessions, selectedStudent, selectedSubject, sessionMode, startDate, studentAudience, teacherTypes.length, weeklySlots.length])
 
   const selectStudent = async (student: Student | null, preferredSubjectId?: string) => {
     const requestId = lookupRequestRef.current + 1
@@ -587,6 +613,7 @@ export function ClassHuntingPage() {
         teacherTypes: CLASS_HUNT_TEACHER_TYPES.filter((type) => teacherTypes.includes(type)),
         gender,
         teachingFormat: classFormat || 'online',
+        ...(classFormat === 'offline' && classAddress.trim() ? { teachingAddress: classAddress.trim() } : {}),
       },
       promoDiscountPercent: offerType === 'promo' ? promoDiscountPercent : null,
     }
@@ -636,6 +663,7 @@ export function ClassHuntingPage() {
       setStudentAudience('')
       setOfferType('')
       setClassFormat('')
+      setClassAddress('')
       setPromoDiscount('')
       toast.success(`Đã đăng CLASS HUNTING. Toàn bộ ${confirm.preview.activeTeacherCount ?? ''} gia sư đang hoạt động đều thấy lớp.`)
       await Promise.all([loadHunts(), selectedStudent ? selectStudent(selectedStudent) : Promise.resolve()])
@@ -673,12 +701,17 @@ export function ClassHuntingPage() {
     setEditOfferType(hunt.promoDiscountPercent ? 'promo' : 'standard')
     setEditPromoDiscount(hunt.promoDiscountPercent ? String(hunt.promoDiscountPercent) : '')
     setEditClassFormat(classHuntTeachingFormat(hunt.teacherRequirements))
+    setEditClassAddress(hunt.teacherRequirements?.teachingAddress ?? '')
   }
 
   const handleSaveEdit = async () => {
     if (!editTarget) return
     if (!editAudience) {
       toast.error('Chọn đối tượng học viên: Trẻ em, Thanh thiếu niên hoặc Người lớn.')
+      return
+    }
+    if (editClassFormat === 'offline' && !editClassAddress.trim()) {
+      toast.error('Lớp Offline: nhập địa chỉ dạy (phường/quận, thành phố).')
       return
     }
     if (editTypes.length === 0) {
@@ -704,6 +737,7 @@ export function ClassHuntingPage() {
           teacherTypes: CLASS_HUNT_TEACHER_TYPES.filter((type) => editTypes.includes(type)),
           gender: editGender,
           teachingFormat: editClassFormat,
+          ...(editClassFormat === 'offline' ? { teachingAddress: editClassAddress.trim() } : {}),
         },
         studentAudience: editAudience,
         promoDiscountPercent: editOfferType === 'promo' ? editPromoPercent : null,
@@ -757,6 +791,7 @@ export function ClassHuntingPage() {
     setTeacherTypes(hunt.teacherRequirements?.teacherTypes?.length ? [...hunt.teacherRequirements.teacherTypes] : [...CLASS_HUNT_TEACHER_TYPES])
     setGender(hunt.teacherRequirements?.gender || 'any')
     setClassFormat(classHuntTeachingFormat(hunt.teacherRequirements))
+    setClassAddress(hunt.teacherRequirements?.teachingAddress ?? '')
     setStudentAudience(hunt.studentAudience || '')
     setNote(hunt.note || '')
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -857,7 +892,7 @@ export function ClassHuntingPage() {
               discount={promoDiscount}
               onDiscountChange={setPromoDiscount}
             />
-            <ClassFormatPicker value={classFormat} onChange={setClassFormat} />
+            <ClassFormatPicker value={classFormat} onChange={setClassFormat} address={classAddress} onAddressChange={setClassAddress} />
             {selectedSubject && courseDefaultPromo > 0 && (
               offerType === 'promo' && promoDiscountValid && promoDiscountPercent === courseDefaultPromo ? (
                 <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold leading-5 text-rose-700">
@@ -1039,7 +1074,7 @@ export function ClassHuntingPage() {
                 ['Loại lớp', offerType === 'promo'
                   ? (promoDiscountValid ? `Lớp ưu đãi · giảm ${promoDiscountPercent}%` : 'Lớp ưu đãi · chưa nhập %')
                   : offerType === 'standard' ? 'Lớp thông thường' : '—'],
-                ['Hình thức', classFormat ? CLASS_HUNT_TEACHING_FORMAT_LABELS[classFormat] : '—'],
+                ['Hình thức', classFormat ? `${CLASS_HUNT_TEACHING_FORMAT_LABELS[classFormat]}${classFormat === 'offline' && classAddress.trim() ? ` · ${classAddress.trim()}` : ''}` : '—'],
                 ['Gói', selectedSubject?.name || '—'],
                 ['Khả dụng', availablePoints !== undefined ? `${number(availablePoints)} kim cương` : '—'],
                 ['Dự kiến sử dụng', `${number(plannedDiamonds)} kim cương`],
@@ -1363,7 +1398,7 @@ export function ClassHuntingPage() {
                 />
               </div>
             )}
-            <ClassFormatPicker name="class-hunt-edit-format" value={editClassFormat} onChange={setEditClassFormat} />
+            <ClassFormatPicker name="class-hunt-edit-format" value={editClassFormat} onChange={setEditClassFormat} address={editClassAddress} onAddressChange={setEditClassAddress} />
             <StudentAudiencePicker
               name="class-hunt-edit-student-audience"
               value={editAudience}

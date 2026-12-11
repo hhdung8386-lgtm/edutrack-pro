@@ -503,7 +503,10 @@ function teacherRequirementsFrom(value: unknown): ClassHuntTeacherRequirements {
     CLASS_HUNT_TEACHER_TYPES.includes(type as ClassHuntTeacherType)
   ))
   const gender = data.gender === 'female' || data.gender === 'male' ? data.gender : 'any'
-  const format = data.teachingFormat === 'offline' ? { teachingFormat: 'offline' as const } : {}
+  const address = typeof data.teachingAddress === 'string' ? data.teachingAddress.trim() : ''
+  const format = data.teachingFormat === 'offline'
+    ? { teachingFormat: 'offline' as const, ...(address ? { teachingAddress: address } : {}) }
+    : {}
   return types.length > 0
     ? { teacherTypes: CLASS_HUNT_TEACHER_TYPES.filter((type) => types.includes(type)), gender, ...format }
     : { ...defaultClassHuntTeacherRequirements(), gender, ...format }

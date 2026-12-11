@@ -1031,3 +1031,59 @@ test('Lớp Offline: only tutors with the offline teaching format can claim; onl
   assert.equal(classHuntTeacherRequirementMismatch(offlineTutor, { ...offline, gender: 'male' }), 'gender')
   assert.deepEqual(classHuntTeacherAudience([onlineTutor, offlineTutor, legacyTutor], offline), { activeTeacherCount: 3, matchingTeacherCount: 1 })
 })
+
+test('Lớp Offline keeps an optional teaching address; online drops it', () => {
+  const { normalizeClassHuntTeacherRequirements, sameClassHuntTeacherRequirements } = require('../lib/classHunting.js')
+  const base = { teacherTypes: ['vn', 'ph', 'native'], gender: 'any' }
+  const offline = normalizeClassHuntTeacherRequirements({ ...base, teachingFormat: 'offline', teachingAddress: '  Phường   Bảy Hiền, TP.HCM ' })
+  assert.equal(offline.teachingAddress, 'Phường Bảy Hiền, TP.HCM')
+  assert.equal(normalizeClassHuntTeacherRequirements({ ...base, teachingFormat: 'offline', teachingAddress: '   ' }).teachingAddress, undefined)
+  assert.deepEqual(normalizeClassHuntTeacherRequirements({ ...base, teachingFormat: 'online', teachingAddress: 'Hà Nội' }), base)
+  assert.throws(() => normalizeClassHuntTeacherRequirements({ ...base, teachingFormat: 'offline', teachingAddress: 'x'.repeat(161) }))
+  assert.throws(() => normalizeClassHuntTeacherRequirements({ ...base, teachingFormat: 'offline', teachingAddress: 42 }))
+  const otherAddress = normalizeClassHuntTeacherRequirements({ ...base, teachingFormat: 'offline', teachingAddress: 'Hà Nội' })
+  assert.equal(sameClassHuntTeacherRequirements(offline, otherAddress), false)
+  assert.equal(sameClassHuntTeacherRequirements(offline, { ...offline }), true)
+})
+
+test('public class feed: merged weekly blocks, short code, scrubbed note, no private fields', () => {
+  const { serializeClassHuntPublicOffer, classHuntPublicWeekly, scrubClassHuntPublicNote, classHuntPublicCode } = require('../lib/classHunting.js')
+  const s = (dateISO, day, start, end) => ({ dateISO, day, requestedWeekStart: '2026-12-14', requestedStart: start, requestedEnd: end, requestedMinutes: 25 })
+  const sessions = [
+    s('2026-12-16', 'wed', '20:00', '20:25'), s('2026-12-16', 'wed', '20:30', '20:55'),
+    s('2026-12-18', 'fri', '20:00', '20:25'), s('2026-12-18', 'fri', '20:30', '20:55'),
+    s('2026-12-23', 'wed', '20:00', '20:25'), s('2026-12-23', 'wed', '20:30', '20:55'),
+    s('2026-12-15', 'tue', '08:00', '08:25'),
+  ]
+  assert.deepEqual(classHuntPublicWeekly(sessions), [
+    { day: 'tue', start: '08:00', end: '08:25', minutes: 25 },
+    { day: 'wed', start: '20:00', end: '20:55', minutes: 50 },
+    { day: 'fri', start: '20:00', end: '20:55', minutes: 50 },
+  ])
+  assert.equal(classHuntPublicCode('hunt_abcDEF123xyz'), '123XYZ')
+  assert.equal(scrubClassHuntPublicNote('toán 5, gọi 0912 345 678 hoặc a.b@mail.com https://x.y/z'), 'toán 5, gọi hoặc')
+  assert.equal(scrubClassHuntPublicNote('   '), undefined)
+  const offer = serializeClassHuntPublicOffer({
+    id: 'hunt_secretRandomId99', subjectName: 'VN-SINGLE-1S-L1', sessions,
+    teacherRequirements: { teacherTypes: ['vn'], gender: 'female', teachingFormat: 'offline', teachingAddress: 'Phường Bảy Hiền, TP.HCM' },
+    studentAudience: 'kids', note: 'TA lớp 3', studentId: 'stu1', studentName: 'Bé A', classHuntCompensation: { ratePerMinute: 1000 },
+  })
+  assert.equal(offer.teachingFormat, 'offline')
+  assert.equal(offer.teachingAddress, 'Phường Bảy Hiền, TP.HCM')
+  assert.equal(offer.lessonCount, 7)
+  assert.equal(offer.totalMinutes, 175)
+  assert.equal(offer.firstDate, '2026-12-15')
+  assert.equal(offer.note, 'TA lớp 3')
+  for (const key of ['id', 'studentId', 'studentName', 'classHuntCompensation', 'sessions']) assert.equal(key in offer, false, key)
+})
+
+test('website leads: VN phone required, sources whitelisted, links only http(s)', () => {
+  const { buildWebsiteLead } = require('../lib/websiteLeadFunctions.js')
+  assert.equal(buildWebsiteLead({ source: 'infinity-hoc-thu', phone: '123' }), null)
+  assert.equal(buildWebsiteLead({ source: 'evil', phone: '0912345678' }), null)
+  const lead = buildWebsiteLead({ source: 'infinity-hoc-thu', name: ' Mẹ  Bin ', phone: '+84 912 345 678', pageUrl: 'javascript:alert(1)', referrer: 'https://google.com/', message: 'Gia sư: Trino' })
+  assert.deepEqual(lead, {
+    source: 'infinity-hoc-thu', sourceLabel: 'Infinity · Học thử', sourcePath: 'https://giasutoannang.vercel.app/',
+    name: 'Mẹ Bin', phone: '0912345678', status: 'new', referrer: 'https://google.com/', message: 'Gia sư: Trino',
+  })
+})
