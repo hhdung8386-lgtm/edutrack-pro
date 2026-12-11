@@ -12,9 +12,22 @@ export interface ClassHuntWeeklySlot {
   start: string
 }
 
+export type ClassHuntTeachingFormat = 'online' | 'offline'
+
 export interface ClassHuntTeacherRequirements {
   teacherTypes: ClassHuntTeacherType[]
   gender: ClassHuntTeacherGender
+  /** "Lớp Offline" = only tutors with the offline teaching format can claim. Missing = online. */
+  teachingFormat?: ClassHuntTeachingFormat
+}
+
+export const CLASS_HUNT_TEACHING_FORMAT_LABELS: Record<ClassHuntTeachingFormat, string> = {
+  online: 'Lớp Online',
+  offline: 'Lớp Offline',
+}
+
+export function classHuntTeachingFormat(requirements: Pick<ClassHuntTeacherRequirements, 'teachingFormat'> | null | undefined): ClassHuntTeachingFormat {
+  return requirements?.teachingFormat === 'offline' ? 'offline' : 'online'
 }
 
 export interface ClassHuntPlannedSession {
@@ -75,6 +88,7 @@ export function describeClassHuntTeacherRequirements(requirements: ClassHuntTeac
   const typeLabels = lang === 'en' ? CLASS_HUNT_TEACHER_TYPE_LABELS_EN : CLASS_HUNT_TEACHER_TYPE_LABELS
   const genderLabels = lang === 'en' ? CLASS_HUNT_GENDER_LABELS_EN : CLASS_HUNT_GENDER_LABELS
   const parts: string[] = []
+  if (classHuntTeachingFormat(requirements) === 'offline') parts.push(lang === 'en' ? 'Offline tutor' : 'Gia sư offline')
   if (requirements.teacherTypes.length > 0 && requirements.teacherTypes.length < CLASS_HUNT_TEACHER_TYPES.length) {
     parts.push(requirements.teacherTypes.map((type) => typeLabels[type]).join(' / '))
   }

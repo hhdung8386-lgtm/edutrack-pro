@@ -503,9 +503,10 @@ function teacherRequirementsFrom(value: unknown): ClassHuntTeacherRequirements {
     CLASS_HUNT_TEACHER_TYPES.includes(type as ClassHuntTeacherType)
   ))
   const gender = data.gender === 'female' || data.gender === 'male' ? data.gender : 'any'
+  const format = data.teachingFormat === 'offline' ? { teachingFormat: 'offline' as const } : {}
   return types.length > 0
-    ? { teacherTypes: CLASS_HUNT_TEACHER_TYPES.filter((type) => types.includes(type)), gender }
-    : { ...defaultClassHuntTeacherRequirements(), gender }
+    ? { teacherTypes: CLASS_HUNT_TEACHER_TYPES.filter((type) => types.includes(type)), gender, ...format }
+    : { ...defaultClassHuntTeacherRequirements(), gender, ...format }
 }
 
 function weeklySlotsFrom(value: unknown): ClassHuntWeeklySlot[] | undefined {

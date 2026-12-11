@@ -1001,3 +1001,33 @@ test('promo class charges fewer diamonds per 25 minutes; minutes stay the same',
   assert.equal(affordableClassHuntSessionCount(100, 25, classHuntPromoPointsPer25Minutes(25, 20)), 5)
   assert.equal(affordableClassHuntSessionCount(100, 25, classHuntPromoPointsPer25Minutes(25, 50)), 7)
 })
+
+test('Lớp Offline: only tutors with the offline teaching format can claim; online stays unchanged', () => {
+  const {
+    normalizeClassHuntTeacherRequirements,
+    classHuntTeacherRequirementMismatch,
+    classHuntTeacherAudience,
+    sameClassHuntTeacherRequirements,
+    classHuntTeachingFormat,
+  } = require('../lib/classHunting.js')
+  const offline = normalizeClassHuntTeacherRequirements({ teacherTypes: ['vn', 'ph', 'native'], gender: 'any', teachingFormat: 'offline' })
+  assert.deepEqual(offline, { teacherTypes: ['vn', 'ph', 'native'], gender: 'any', teachingFormat: 'offline' })
+  const online = normalizeClassHuntTeacherRequirements({ teacherTypes: ['vn', 'ph', 'native'], gender: 'any', teachingFormat: 'online' })
+  assert.deepEqual(online, { teacherTypes: ['vn', 'ph', 'native'], gender: 'any' })
+  assert.deepEqual(normalizeClassHuntTeacherRequirements(undefined), online)
+  assert.throws(() => normalizeClassHuntTeacherRequirements({ teachingFormat: 'hybrid' }))
+  assert.equal(classHuntTeachingFormat(online), 'online')
+  assert.equal(classHuntTeachingFormat(offline), 'offline')
+  assert.equal(sameClassHuntTeacherRequirements(online, offline), false)
+
+  const onlineTutor = { status: 'active', country: 'VN', gender: 'female', teachingFormats: ['online'] }
+  const offlineTutor = { ...onlineTutor, teachingFormats: ['online', 'offline'] }
+  const legacyTutor = { status: 'active', country: 'VN', gender: 'female' }
+  assert.equal(classHuntTeacherRequirementMismatch(onlineTutor, offline), 'teaching_format')
+  assert.equal(classHuntTeacherRequirementMismatch(legacyTutor, offline), 'teaching_format')
+  assert.equal(classHuntTeacherRequirementMismatch(offlineTutor, offline), null)
+  assert.equal(classHuntTeacherRequirementMismatch(onlineTutor, online), null)
+  assert.equal(classHuntTeacherRequirementMismatch(legacyTutor, online), null)
+  assert.equal(classHuntTeacherRequirementMismatch(offlineTutor, { ...offline, gender: 'male' }), 'gender')
+  assert.deepEqual(classHuntTeacherAudience([onlineTutor, offlineTutor, legacyTutor], offline), { activeTeacherCount: 3, matchingTeacherCount: 1 })
+})

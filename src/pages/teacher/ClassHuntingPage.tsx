@@ -32,6 +32,7 @@ import { Modal } from '@/components/ui/Modal'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { SubjectTeacherNote } from '@/components/shared/SubjectTeacherNote'
 import { StudentAudienceTag } from '@/components/shared/StudentAudienceTag'
+import { ClassFormatTag } from '@/components/shared/ClassFormatTag'
 import { PromoPerksButton, PromoTagRow } from '@/components/shared/ClassHuntPromo'
 import { useSubjectTeacherNotes } from '@/hooks/useSubjectTeacherNotes'
 import { toast } from '@/stores/toastStore'
@@ -237,6 +238,9 @@ function claimFailureFor(claimError: unknown): ClaimFailure {
       conflicts: details.conflicts,
       refresh: true,
     }
+  }
+  if (reason === 'CLASS_HUNT_TEACHER_FORMAT_MISMATCH') {
+    return { title: tl('Nhận lớp không thành công', 'Could not claim the class'), message: tl(details.message || 'Đây là Lớp Offline: chỉ gia sư có hồ sơ "Gia sư offline" mới nhận được.', 'This is an offline (in-person) class: only tutors whose profile lists offline teaching can claim it. Contact the academic office if you teach offline.'), conflicts: [], refresh: false }
   }
   if (reason === 'CLASS_HUNT_TEACHER_GENDER_MISMATCH' || reason === 'CLASS_HUNT_TEACHER_TYPE_MISMATCH' || reason === 'CLASS_HUNT_TEACHER_TESTER') {
     return { title: tl('Nhận lớp không thành công', 'Could not claim the class'), message: tl(details.message || 'Hồ sơ của bạn chưa phù hợp yêu cầu giáo viên của lớp này.', 'Your profile does not match this class’s tutor requirements.'), conflicts: [], refresh: false }
@@ -653,6 +657,7 @@ export function TeacherClassHuntingPage() {
                               <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">
                                 <Clock3 className="h-3.5 w-3.5" />{expiryLabel(hunt.expiresAt)}
                               </span>
+                              <ClassFormatTag requirements={hunt.teacherRequirements} />
                               {hunt.studentAudience && <StudentAudienceTag audience={hunt.studentAudience} />}
                               {hunt.promoDiscountPercent && <PromoTagRow percent={hunt.promoDiscountPercent} />}
                             </div>
@@ -892,6 +897,9 @@ export function TeacherClassHuntingPage() {
             {confirmingHunt.note && <div className="mb-4"><ClassNote note={confirmingHunt.note} /></div>}
             <p className="text-base leading-7 text-slate-700">
               {L('Bạn đang nhận lớp', 'You are claiming')} <strong className="text-slate-950">{confirmingHunt.subject.name}</strong> {L(`gồm ${confirmingHunt.sessionCount} buổi, bắt đầu từ ngày ${dayMonth(firstSlotDate(confirmingHunt))}.`, `– ${confirmingHunt.sessionCount} lessons starting on ${dayMonth(firstSlotDate(confirmingHunt))} (Vietnam time).`)}
+            </p>
+            <p className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-600">
+              {L('Hình thức:', 'Format:')} <ClassFormatTag requirements={confirmingHunt.teacherRequirements} />
             </p>
             {confirmingHunt.studentAudience && (
               <p className="mt-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-600">

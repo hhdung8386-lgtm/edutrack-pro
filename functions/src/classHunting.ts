@@ -60,7 +60,15 @@ export type ClassHuntStudentAudience = typeof CLASS_HUNT_STUDENT_AUDIENCES[numbe
 export interface ClassHuntTeacherRequirements {
   teacherTypes: ClassHuntTeacherType[]
   gender: ClassHuntTeacherGender
+  /**
+   * "Lớp Offline": only a tutor whose profile lists the offline teaching
+   * format can claim. Stored only for offline; missing = "Lớp Online", which
+   * keeps every historical offer and its claim rule unchanged.
+   */
+  teachingFormat?: 'offline'
 }
+
+export type ClassHuntTeachingFormat = 'online' | 'offline'
 
 /** One weekly timetable cell. Every generated lesson is CLASS_HUNT_SLOT_MINUTES long. */
 export interface ClassHuntWeeklySlot {
@@ -520,7 +528,7 @@ export function normalizeClassHuntTeacherRequirements(value: unknown): ClassHunt
   if (typeof value !== 'object' || Array.isArray(value)) {
     throw new ClassHuntValidationError('CLASS_HUNT_TEACHER_REQUIREMENTS_INVALID', 'Yêu cầu giáo viên không hợp lệ.')
   }
-  const raw = value as { teacherTypes?: unknown; gender?: unknown }
+  const raw = value as { teacherTypes?: unknown; gender?: unknown; teachingFormat?: unknown }
   const types = raw.teacherTypes === undefined ? [...CLASS_HUNT_TEACHER_TYPES] : raw.teacherTypes
   if (!Array.isArray(types) || types.some((type) => !CLASS_HUNT_TEACHER_TYPES.includes(type as ClassHuntTeacherType))) {
     throw new ClassHuntValidationError('CLASS_HUNT_TEACHER_REQUIREMENTS_INVALID', 'Loại giáo viên yêu cầu không hợp lệ.')
@@ -533,7 +541,23 @@ export function normalizeClassHuntTeacherRequirements(value: unknown): ClassHunt
   if (gender !== 'any' && gender !== 'female' && gender !== 'male') {
     throw new ClassHuntValidationError('CLASS_HUNT_TEACHER_REQUIREMENTS_INVALID', 'Giới tính giáo viên yêu cầu không hợp lệ.')
   }
-  return { teacherTypes, gender }
+  const format = raw.teachingFormat === undefined || raw.teachingFormat === null || raw.teachingFormat === ''
+    ? 'online'
+    : raw.teachingFormat
+  if (format !== 'online' && format !== 'offline') {
+    throw new ClassHuntValidationError('CLASS_HUNT_TEACHER_REQUIREMENTS_INVALID', 'Hình thức lớp phải là Lớp Online hoặc Lớp Offline.')
+  }
+  return format === 'offline' ? { teacherTypes, gender, teachingFormat: 'offline' } : { teacherTypes, gender }
+}
+
+/** "online" for every offer that does not explicitly ask for an offline tutor. */
+export function classHuntTeachingFormat(requirements: Pick<ClassHuntTeacherRequirements, 'teachingFormat'> | null | undefined): ClassHuntTeachingFormat {
+  return requirements?.teachingFormat === 'offline' ? 'offline' : 'online'
+}
+
+/** "Gia sư offline" = the tutor profile ticks the offline teaching format. */
+export function isOfflineClassHuntTeacher(teacher: Pick<ClassHuntTeacherLike, 'teachingFormats'> | null | undefined): boolean {
+  return Array.isArray(teacher?.teachingFormats) && teacher.teachingFormats.includes('offline')
 }
 
 /** Missing = "Lớp thông thường"; a promo class needs a whole percent in 10–50. */
@@ -607,6 +631,7 @@ export function normalizeClassHuntStudentAudience(value: unknown): ClassHuntStud
 
 export function sameClassHuntTeacherRequirements(left: ClassHuntTeacherRequirements, right: ClassHuntTeacherRequirements): boolean {
   return left.gender === right.gender
+    && classHuntTeachingFormat(left) === classHuntTeachingFormat(right)
     && left.teacherTypes.length === right.teacherTypes.length
     && left.teacherTypes.every((type, index) => type === right.teacherTypes[index])
 }
@@ -623,13 +648,14 @@ export function classHuntTeacherType(teacher: Pick<ClassHuntTeacherLike, 'countr
   return 'vn'
 }
 
-export type ClassHuntRequirementMismatch = 'gender' | 'teacher_type'
+export type ClassHuntRequirementMismatch = 'teaching_format' | 'gender' | 'teacher_type'
 
 /** Selecting every teacher type means "no type requirement", including other countries. */
 export function classHuntTeacherRequirementMismatch(
   teacher: ClassHuntTeacherLike | null | undefined,
   requirements: ClassHuntTeacherRequirements,
 ): ClassHuntRequirementMismatch | null {
+  if (classHuntTeachingFormat(requirements) === 'offline' && !isOfflineClassHuntTeacher(teacher)) return 'teaching_format'
   if (requirements.gender !== 'any' && teacher?.gender !== requirements.gender) return 'gender'
   if (requirements.teacherTypes.length < CLASS_HUNT_TEACHER_TYPES.length) {
     const type = classHuntTeacherType(teacher)

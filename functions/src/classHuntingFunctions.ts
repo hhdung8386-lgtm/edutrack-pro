@@ -1068,7 +1068,7 @@ async function countClassHuntAudience(
   // Single-field equality: served by the automatic index, no composite index.
   const snapshot = await db.collection('teachers')
     .where('status', '==', 'active')
-    .select('status', 'isTester', 'country', 'teacherGrade', 'gender')
+    .select('status', 'isTester', 'country', 'teacherGrade', 'gender', 'teachingFormats')
     .get()
   return classHuntTeacherAudience(snapshot.docs.map((document) => document.data() as ClassHuntTeacherLike), requirements)
 }
@@ -1078,7 +1078,7 @@ function assertMatchingClassHuntTeacherCount(count: number): void {
   throw error(
     'failed-precondition',
     'CLASS_HUNT_NO_MATCHING_TEACHER',
-    'Không có gia sư đang hoạt động nào phù hợp yêu cầu loại giáo viên/giới tính đã chọn. Hãy nới yêu cầu rồi đăng lại.',
+    'Không có gia sư đang hoạt động nào phù hợp yêu cầu đã chọn (Lớp Offline cần gia sư có hồ sơ "Gia sư offline"; loại giáo viên/giới tính). Hãy nới yêu cầu rồi đăng lại.',
   )
 }
 
@@ -1111,7 +1111,7 @@ export const previewClassHunt = onCall({
   assertPromoClassPayable(context.draft, context.student)
   const { activeTeacherCount, matchingTeacherCount } = await countClassHuntAudience(context.draft.teacherRequirements)
   const warnings = matchingTeacherCount === 0
-    ? ['Không có gia sư đang hoạt động nào phù hợp yêu cầu loại giáo viên/giới tính đã chọn. Hãy nới yêu cầu rồi đăng lại.']
+    ? ['Không có gia sư đang hoạt động nào phù hợp yêu cầu đã chọn (Lớp Offline cần gia sư có hồ sơ "Gia sư offline"; loại giáo viên/giới tính). Hãy nới yêu cầu rồi đăng lại.']
     : []
   // Subject price is payroll-adjacent; mirror the class-rate policy and show
   // it only to a system admin.
@@ -1591,9 +1591,21 @@ export const updateClassHunt = onCall({
     if (cause instanceof ClassHuntValidationError) throw error('invalid-argument', cause.reason, cause.message)
     throw cause
   }
+  const huntRef = db.collection(CLASS_HUNTS_COLLECTION).doc(huntId)
+  // An older cached admin page sends requirements without the class format;
+  // keep the stored Online/Offline choice instead of silently resetting it.
+  const formatSupplied = !!data.teacherRequirements
+    && typeof data.teacherRequirements === 'object'
+    && (data.teacherRequirements as Record<string, unknown>).teachingFormat !== undefined
+  if (!formatSupplied) {
+    const existing = await huntRef.get()
+    const storedRequirements = (existing.data() || {}).teacherRequirements as Record<string, unknown> | undefined
+    if (storedRequirements?.teachingFormat === 'offline') {
+      teacherRequirements = { ...teacherRequirements, teachingFormat: 'offline' }
+    }
+  }
   const { activeTeacherCount, matchingTeacherCount } = await countClassHuntAudience(teacherRequirements)
   assertMatchingClassHuntTeacherCount(matchingTeacherCount)
-  const huntRef = db.collection(CLASS_HUNTS_COLLECTION).doc(huntId)
   const auditRef = db.collection('adminLogs').doc()
   const hunt = await db.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(huntRef)
@@ -1905,6 +1917,9 @@ export const claimClassHunt = onCall({
     // The operator's explicit request is the only profile rule; nothing else
     // (subject tags, availability, profile completeness) blocks a claim.
     const requirementMismatch = classHuntTeacherRequirementMismatch(teacher.teacher, hunt.teacherRequirements)
+    if (requirementMismatch === 'teaching_format') {
+      throw error('failed-precondition', 'CLASS_HUNT_TEACHER_FORMAT_MISMATCH', 'Đây là Lớp Offline: chỉ gia sư có hồ sơ "Gia sư offline" mới nhận được. Liên hệ giáo vụ nếu bạn nhận dạy offline.')
+    }
     if (requirementMismatch === 'gender') {
       throw error('failed-precondition', 'CLASS_HUNT_TEACHER_GENDER_MISMATCH', hunt.teacherRequirements.gender === 'female'
         ? 'Lớp này yêu cầu giáo viên nữ nên hệ thống chưa nhận lớp cho bạn.'
