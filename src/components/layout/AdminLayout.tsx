@@ -158,7 +158,7 @@ export function AdminLayout() {
             <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-slate-200" />
             <div className="flex items-center justify-between border-b border-slate-100 px-5 pb-4 pt-3">
               <div className="flex items-center gap-3">
-                <img src="/logo.png" alt="123English" className="h-10 w-10 rounded-xl object-cover ring-1 ring-slate-100" />
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-sm font-black text-white" aria-label="Infinity Education">IE</span>
                 <div>
                   <h2 className="text-base font-extrabold tracking-tight text-slate-950">Tất cả chức năng</h2>
                   <p className="mt-0.5 text-[11px] font-semibold text-slate-500">Chọn mục cần quản lý</p>

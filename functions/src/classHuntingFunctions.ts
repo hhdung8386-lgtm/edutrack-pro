@@ -2150,7 +2150,7 @@ export const claimClassHunt = onCall({
 })
 
 /* ------------------------------------------------------------------------ */
-/* Public "Lớp đang mở" feed for the Infinity Education site.                */
+/* Public "Lớp đang mở" feed for the Top Teacher site.                       */
 /* ------------------------------------------------------------------------ */
 
 const PUBLIC_CLASS_HUNT_ORIGINS = [

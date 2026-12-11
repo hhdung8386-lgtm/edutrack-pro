@@ -1083,7 +1083,7 @@ test('website leads: VN phone required, sources whitelisted, links only http(s)'
   assert.equal(buildWebsiteLead({ source: 'evil', phone: '0912345678' }), null)
   const lead = buildWebsiteLead({ source: 'infinity-hoc-thu', name: ' Mẹ  Bin ', phone: '+84 912 345 678', pageUrl: 'javascript:alert(1)', referrer: 'https://google.com/', message: 'Gia sư: Trino' })
   assert.deepEqual(lead, {
-    source: 'infinity-hoc-thu', sourceLabel: 'Infinity · Học thử', sourcePath: 'https://giasutoannang.vercel.app/',
+    source: 'infinity-hoc-thu', sourceLabel: 'Top Teacher · Học thử', sourcePath: 'https://giasutoannang.vercel.app/',
     name: 'Mẹ Bin', phone: '0912345678', status: 'new', referrer: 'https://google.com/', message: 'Gia sư: Trino',
   })
 })

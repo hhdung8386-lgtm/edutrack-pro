@@ -1738,7 +1738,7 @@ export function sanitizeClassHuntForTeacher(input: {
 }
 
 /* ------------------------------------------------------------------------ */
-/* Public "Lớp đang mở" feed (Infinity Education site).                      */
+/* Public "Lớp đang mở" feed (Top Teacher site).                             */
 /* Anonymous readers get only what helps a tutor decide to log in and claim: */
 /* no student identity, no pay figure, no claiming tutor, no contact detail. */
 /* ------------------------------------------------------------------------ */

@@ -5,16 +5,16 @@ import { onRequest } from 'firebase-functions/v2/https'
 const db = new Firestore()
 
 /**
- * Forms on the Infinity Education site (giasutoannang) share 123English's
- * admin: each submission lands in `customerLeads`, shown at
+ * Forms on the Top Teacher site (giasutoannang) share the Infinity Education
+ * admin with 123English: each submission lands in `customerLeads`, shown at
  * /admin/customer-leads next to the 123English forms. Admin SDK writes skip
  * the public Firestore rule, so this endpoint applies the same shape checks:
  * a name and a valid Vietnamese phone are required, every text is clipped.
  */
 export const WEBSITE_LEAD_SOURCES = {
-  'infinity-hoc-thu': 'Infinity · Học thử',
-  'infinity-ung-tuyen': 'Infinity · Ứng tuyển gia sư',
-  'infinity-lien-he': 'Infinity · Đăng ký khác',
+  'infinity-hoc-thu': 'Top Teacher · Học thử',
+  'infinity-ung-tuyen': 'Top Teacher · Ứng tuyển gia sư',
+  'infinity-lien-he': 'Top Teacher · Đăng ký khác',
 } as const
 
 type WebsiteLeadSource = keyof typeof WEBSITE_LEAD_SOURCES
@@ -46,7 +46,7 @@ export function buildWebsiteLead(input: Record<string, unknown>): Record<string,
   if (typeof source !== 'string' || !(source in WEBSITE_LEAD_SOURCES)) return null
   const phone = normalizeWebsiteLeadPhone(input.phone)
   if (!phone) return null
-  const name = text(input.name, 120) || 'Khách web Infinity'
+  const name = text(input.name, 120) || 'Khách web Top Teacher'
   const lead: Record<string, string> = {
     source,
     sourceLabel: WEBSITE_LEAD_SOURCES[source],

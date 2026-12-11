@@ -351,7 +351,7 @@ function ClassFormatPicker({
             className="min-h-11 w-full rounded-xl border border-orange-200 bg-white px-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-orange-400 focus:ring-4 focus:ring-orange-100"
           />
           <span className="mt-1 block text-xs leading-5 text-slate-500">
-            Chỉ ghi phường/quận và thành phố, không ghi số nhà. Địa chỉ này hiện cho gia sư và trên trang "Lớp đang mở" của Infinity Education.
+            Chỉ ghi phường/quận và thành phố, không ghi số nhà. Địa chỉ này hiện cho gia sư và trên trang "Lớp đang mở" của web Top Teacher.
           </span>
         </label>
       )}

@@ -9,7 +9,6 @@ import { useMemo, useState } from 'react'
 import { signOut } from '@/lib/auth'
 import { useAuthStore } from '@/stores/authStore'
 import { toast } from '@/stores/toastStore'
-import { Logo } from '@/components/shared/Logo'
 import {
   getVisibleAdminNavigation,
   isAdminNavGroupActive,
@@ -79,12 +78,15 @@ export function AdminSidebar({
       {/* Logo */}
       <div className={`px-5 py-5 border-b border-slate-200 flex flex-col items-center transition-all ${isCollapsed ? 'px-2' : 'px-5'}`}>
         {isCollapsed ? (
-          <div className="w-10 h-10 bg-gradient-to-br from-brand-400 to-brand-500 rounded-xl flex items-center justify-center font-black text-brand-900 shadow-sm shadow-brand-500/30" title="EduTrack Pro">
-            ET
+          <div className="w-10 h-10 bg-gradient-to-br from-sky-500 to-blue-600 rounded-xl flex items-center justify-center font-black text-white shadow-sm shadow-blue-500/30" title="Infinity Education">
+            IE
           </div>
         ) : (
           <>
-            <Logo className="h-12 w-auto max-w-[190px]" />
+            {/* Hệ thống quản trị dùng chung cho 123English và Top Teacher mang tên Infinity Education. */}
+            <div className="w-full pl-2 text-[21px] font-black uppercase leading-none tracking-tight text-blue-600" aria-label="Infinity Education">
+              Infinity <span className="text-slate-900">Education</span>
+            </div>
             <div className="mt-2 pl-2 w-full">
               <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Hệ thống quản trị</span>
             </div>
