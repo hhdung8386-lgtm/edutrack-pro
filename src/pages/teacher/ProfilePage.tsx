@@ -17,7 +17,8 @@ import { Copy, CalendarDays, Wallet, HeadphonesIcon, GraduationCap, Globe, Uploa
 import { TeacherCertificate } from '@/types'
 import { visibleTeacherSubjectNames } from '@/lib/teacherSubjects'
 import { TEACHER_LIVING_REGIONS, normalizeTeacherLivingRegion, type TeacherLivingRegion } from '@/lib/teacherLivingRegion'
-import { getTeacherTimezoneOffset, normalizeTeacherCountryCode, TEACHER_COUNTRY_SELECT_OPTIONS } from '@/lib/teacherCountries'
+import { getTeacherTimezoneOffset, normalizeTeacherCountryCode, TEACHER_COUNTRY_SELECT_OPTIONS, teacherCountryLabel } from '@/lib/teacherCountries'
+import { formatUtcOffset } from '@/lib/timezoneUtils'
 import { publicSiteOrigin } from '@/lib/nativeApp'
 
 type BilingualOption = {
@@ -449,6 +450,25 @@ export function ProfilePage() {
     
     const normalizedCountry = normalizeTeacherCountryCode(countryCode)
     const offset = getTeacherTimezoneOffset(countryCode)
+    if (normalizedCountry === normalizeTeacherCountryCode(teacher?.country || 'VN')) return
+
+    // Đổi quốc gia sẽ đổi giờ hiển thị của toàn bộ lịch dạy. Chọn nhầm (ví dụ
+    // Philippines ngay dưới Việt Nam) làm lịch gia sư lệch giờ so với giáo vụ,
+    // nên luôn hỏi lại trước khi lưu.
+    const countryName = teacherCountryLabel(normalizedCountry, lang === 'vi' ? 'vi' : 'en')
+    const diff = offset - 7
+    const diffText = diff === 0
+      ? L('trùng giờ Việt Nam', 'same as Vietnam time')
+      : lang === 'vi'
+        ? `${diff > 0 ? 'nhanh' : 'chậm'} hơn giờ Việt Nam ${Math.abs(diff)} tiếng`
+        : `${Math.abs(diff)} hour(s) ${diff > 0 ? 'ahead of' : 'behind'} Vietnam time`
+    const confirmed = window.confirm(lang === 'vi'
+      ? `Đổi quốc gia sang ${countryName} (${formatUtcOffset(offset)})?\n\nToàn bộ lịch dạy của bạn sẽ hiển thị theo giờ này, ${diffText}. Nếu bạn đang sống ở Việt Nam, hãy chọn Vietnam.`
+      : `Change your country to ${countryName} (${formatUtcOffset(offset)})?\n\nYour whole teaching schedule will be shown in this timezone, ${diffText}.`)
+    if (!confirmed) {
+      e.target.value = normalizeTeacherCountryCode(teacher?.country || 'VN')
+      return
+    }
 
     setUpdatingTimezone(true)
     try {

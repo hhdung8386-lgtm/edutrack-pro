@@ -44,7 +44,8 @@ import {
   teacherMatchesSubjectFilters,
   type TeacherSubjectGroup,
 } from '@/lib/teacherSubjects'
-import { teacherCountryLabel } from '@/lib/teacherCountries'
+import { resolveTeacherTimezoneOffset, teacherCountryLabel } from '@/lib/teacherCountries'
+import { formatUtcOffset } from '@/lib/timezoneUtils'
 import { isBookingAttended, isBookingCancellable, isBookingHoldingStudentFund } from '@/lib/bookingLogic'
 import { settleBookingsByApprovedLessons } from '@/lib/linkedLessonSettlement'
 import { sortSubjectsByName } from '@/lib/subjectSorting'
@@ -308,6 +309,8 @@ export function BookingSchedulesPage() {
   const weekDates = useMemo(() => getWeekDates(weekStart), [weekStart])
   const visibleStarts = useMemo(() => getVisibleStarts(timeWindow), [timeWindow])
   const selectedTeacher = teachers.find((teacher) => teacher.id === selectedTeacherId)
+  // Giờ lưu trong lịch luôn là giờ VN; gia sư thấy lịch đổi sang múi giờ quốc gia của họ.
+  const selectedTeacherOffset = selectedTeacher ? resolveTeacherTimezoneOffset(selectedTeacher, weekStart) : 7
   const selectedIsGroupClass = isGroupClass(selectedStudent)
   // Lớp nhóm không áp giảm giá (lương/kim cương chia theo nhiều học viên).
   const effectivePromoPercent = selectedIsGroupClass ? 0 : normalizeManualPromoDiscount(promoDiscountPercent)
@@ -1679,8 +1682,16 @@ export function BookingSchedulesPage() {
             </div>
           </div>
           {selectedTeacher && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-700">
-              {selectedTeacher.code || selectedTeacher.releasedNickname || 'Chưa cấp nickname'}
+            <div className="flex flex-col items-start gap-1.5 sm:items-end">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-700">
+                {selectedTeacher.code || selectedTeacher.releasedNickname || 'Chưa cấp nickname'}
+              </div>
+              {selectedTeacherOffset !== 7 && (
+                <p className="max-w-xs rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold leading-snug text-amber-800">
+                  Gia sư xem lịch theo {countryLabel((selectedTeacher.country || 'VN').trim().toUpperCase())} ({formatUtcOffset(selectedTeacherOffset)}):
+                  {' '}giờ trên lịch gia sư {selectedTeacherOffset > 7 ? 'nhanh' : 'chậm'} hơn giờ VN {Math.abs(selectedTeacherOffset - 7)} tiếng.
+                </p>
+              )}
             </div>
           )}
         </div>
