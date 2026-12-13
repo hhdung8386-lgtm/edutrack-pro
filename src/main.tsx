@@ -4,8 +4,10 @@ import './index.css'
 import App from './App.tsx'
 import { initLanguageFromUrl } from './stores/languageStore'
 import { isNativeApp } from './lib/nativeApp'
+import { applyHostBranding } from './lib/hostBrand'
 
 initLanguageFromUrl()
+applyHostBranding()
 
 // Handle dynamic import chunk load failures (due to new Vercel deployments changing asset hashes)
 window.addEventListener('error', (e) => {

@@ -15,6 +15,7 @@ import { PublicFaq } from '@/components/landing/PublicFaq'
 import { LatestNewsSection } from '@/components/landing/LatestNewsSection'
 import { PressCoverage } from '@/components/landing/PressCoverage'
 import { isNativeApp } from '@/lib/nativeApp'
+import { brandName, isInfinityHost } from '@/lib/hostBrand'
 
 function buildLoginSchema(lang: 'vi' | 'en') {
   return z.object({
@@ -30,6 +31,7 @@ export function LoginPage() {
   const { t, lang } = useLanguageStore()
   const L = (vi: string, en: string) => (lang === 'en' ? en : vi)
   const nativeApp = isNativeApp()
+  const infinityHost = isInfinityHost()
   const navigate = useNavigate()
   const [showPassword, setShowPassword] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
@@ -116,7 +118,7 @@ export function LoginPage() {
         msg.includes('đã nghỉ dạy') ||
         msg.includes('đã bị khóa')
       ) {
-        setErrorMsg(lang === 'en' ? `${msg} (Please contact the 123English academic office if you need help.)` : msg)
+        setErrorMsg(lang === 'en' ? `${msg} (Please contact the ${brandName()} academic office if you need help.)` : msg)
       } else {
         setErrorMsg(L('Đăng nhập thất bại. Vui lòng thử lại.', 'Sign-in failed. Please try again.'))
       }
@@ -132,6 +134,115 @@ export function LoginPage() {
     setLoginRole(role)
     setErrorMsg('')
     resetLoginForm()
+  }
+
+  const loginForm = (
+    <form onSubmit={handleLoginSubmit(onLogin)} className="space-y-4">
+      {errorMsg && (
+        <div className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 text-sm text-rose-600 font-medium">
+          {errorMsg}
+        </div>
+      )}
+
+      <div>
+        <label className="block text-sm font-bold text-slate-700 mb-1.5">
+          {loginRole === 'teacher' ? L('Mã gia sư', 'Tutor code') : L('Tài khoản', 'Username')}
+        </label>
+        <div className="relative">
+          <User className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            placeholder={loginRole === 'teacher' ? L('Ví dụ: GVMLLNBR', 'e.g. GVMLLNBR') : L('Nhập tên đăng nhập', 'Enter your username')}
+            autoComplete="username"
+            className="w-full pl-11 pr-4 py-3 bg-slate-50 border-2 border-slate-100 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#2196F3] focus:bg-white transition-all text-sm font-medium"
+            {...registerLogin('username')}
+          />
+        </div>
+        {loginErrors.username && <p className="mt-1.5 text-xs text-rose-500 font-medium">{loginErrors.username.message}</p>}
+      </div>
+
+      <div>
+        <label className="block text-sm font-bold text-slate-700 mb-1.5">{L('Mật khẩu', 'Password')}</label>
+        <div className="relative">
+          <Lock className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type={showPassword ? 'text' : 'password'}
+            placeholder={loginRole === 'teacher' ? L('Nhập mật khẩu gia sư', 'Enter your tutor password') : L('Nhập mật khẩu', 'Enter your password')}
+            autoComplete="current-password"
+            className="w-full pl-11 pr-12 py-3 bg-slate-50 border-2 border-slate-100 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#2196F3] focus:bg-white transition-all text-sm font-medium"
+            {...registerLogin('password')}
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword(!showPassword)}
+            aria-label={showPassword ? L('Ẩn mật khẩu', 'Hide password') : L('Hiện mật khẩu', 'Show password')}
+            className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 transition-colors"
+          >
+            {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+          </button>
+        </div>
+        {loginErrors.password && <p className="mt-1.5 text-xs text-rose-500 font-medium">{loginErrors.password.message}</p>}
+      </div>
+
+      {loginRole === 'teacher' && (
+        <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 py-2 text-xs text-blue-600 font-medium">
+           {L('Đăng nhập với mã gia sư (vd: GVMLLNBR)', 'Sign in with your tutor code (e.g. GVMLLNBR)')}
+        </div>
+      )}
+
+      <button
+        type="submit"
+        disabled={isLoginSubmitting}
+        className="w-full mt-2 py-3.5 bg-slate-900 hover:bg-black text-white font-bold rounded-xl shadow-lg transition-all duration-300 flex items-center justify-center disabled:opacity-50 disabled:shadow-none text-sm"
+      >
+        {isLoginSubmitting ? (
+          <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+        ) : (
+          L('Đăng nhập ngay', 'Sign in')
+        )}
+      </button>
+    </form>
+  )
+
+  // Tên miền riêng của Infinity Education: chỉ có khung đăng nhập gia sư/admin, không có nội dung 123English.
+  if (infinityHost) {
+    const activeRole = loginRole ?? 'admin'
+    const roleTab = (role: 'teacher' | 'admin', label: string, Icon: typeof Settings) => (
+      <button
+        type="button"
+        onClick={() => openLogin(role)}
+        aria-pressed={activeRole === role}
+        className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold transition-all ${activeRole === role ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+      >
+        <Icon className="h-4 w-4" />{label}
+      </button>
+    )
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-br from-slate-50 via-white to-blue-50 px-4 py-10 font-sans">
+        <div className="w-full max-w-md">
+          <div className="mb-6 text-center">
+            <div className="text-[28px] font-black uppercase leading-none tracking-tight text-blue-600">
+              Infinity <span className="text-slate-900">Education</span>
+            </div>
+            <p className="mt-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">{L('Hệ thống quản trị', 'Management system')}</p>
+          </div>
+          <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_24px_60px_-34px_rgba(15,23,42,0.45)] sm:p-7">
+            <h1 className="text-lg font-bold text-slate-900">
+              {activeRole === 'teacher' ? L('Đăng nhập Gia sư', 'Tutor sign-in') : L('Đăng nhập Quản trị viên', 'Administrator sign-in')}
+            </h1>
+            <div className="mb-5 mt-4 flex gap-1 rounded-2xl bg-slate-100 p-1">
+              {roleTab('teacher', L('Gia sư', 'Tutor'), GraduationCap)}
+              {roleTab('admin', 'Admin', Settings)}
+            </div>
+            {loginForm}
+          </div>
+          <p className="mt-5 flex items-center justify-center gap-1.5 text-center text-xs text-slate-500">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+            {L('Chỉ dành cho gia sư và quản trị hệ thống.', 'For tutors and system administrators only.')}
+          </p>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -271,71 +382,7 @@ export function LoginPage() {
         title={loginRole === 'teacher' ? L('Đăng nhập Gia sư', 'Tutor sign-in') : L('Đăng nhập Quản trị viên', 'Administrator sign-in')}
         size="sm"
       >
-        <form onSubmit={handleLoginSubmit(onLogin)} className="space-y-4">
-          {errorMsg && (
-            <div className="bg-rose-50 border border-rose-200 rounded-xl px-4 py-3 text-sm text-rose-600 font-medium">
-              {errorMsg}
-            </div>
-          )}
-
-          <div>
-            <label className="block text-sm font-bold text-slate-700 mb-1.5">
-              {loginRole === 'teacher' ? L('Mã gia sư', 'Tutor code') : L('Tài khoản', 'Username')}
-            </label>
-            <div className="relative">
-              <User className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder={loginRole === 'teacher' ? L('Ví dụ: GVMLLNBR', 'e.g. GVMLLNBR') : L('Nhập tên đăng nhập', 'Enter your username')}
-                autoComplete="username"
-                className="w-full pl-11 pr-4 py-3 bg-slate-50 border-2 border-slate-100 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#2196F3] focus:bg-white transition-all text-sm font-medium"
-                {...registerLogin('username')}
-              />
-            </div>
-            {loginErrors.username && <p className="mt-1.5 text-xs text-rose-500 font-medium">{loginErrors.username.message}</p>}
-          </div>
-
-          <div>
-            <label className="block text-sm font-bold text-slate-700 mb-1.5">{L('Mật khẩu', 'Password')}</label>
-            <div className="relative">
-              <Lock className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                placeholder={loginRole === 'teacher' ? L('Nhập mật khẩu gia sư', 'Enter your tutor password') : L('Nhập mật khẩu', 'Enter your password')}
-                autoComplete="current-password"
-                className="w-full pl-11 pr-12 py-3 bg-slate-50 border-2 border-slate-100 rounded-xl text-slate-900 placeholder-slate-400 focus:outline-none focus:border-[#2196F3] focus:bg-white transition-all text-sm font-medium"
-                {...registerLogin('password')}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                aria-label={showPassword ? L('Ẩn mật khẩu', 'Hide password') : L('Hiện mật khẩu', 'Show password')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 transition-colors"
-              >
-                {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-              </button>
-            </div>
-            {loginErrors.password && <p className="mt-1.5 text-xs text-rose-500 font-medium">{loginErrors.password.message}</p>}
-          </div>
-
-          {loginRole === 'teacher' && (
-            <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 py-2 text-xs text-blue-600 font-medium">
-               {L('Đăng nhập với mã gia sư (vd: GVMLLNBR)', 'Sign in with your tutor code (e.g. GVMLLNBR)')}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={isLoginSubmitting}
-            className="w-full mt-2 py-3.5 bg-slate-900 hover:bg-black text-white font-bold rounded-xl shadow-lg transition-all duration-300 flex items-center justify-center disabled:opacity-50 disabled:shadow-none text-sm"
-          >
-            {isLoginSubmitting ? (
-              <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-            ) : (
-              L('Đăng nhập ngay', 'Sign in')
-            )}
-          </button>
-        </form>
+        {loginForm}
       </Modal>
     </div>
   )
