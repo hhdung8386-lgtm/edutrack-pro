@@ -236,9 +236,41 @@ export function LoginPage() {
             </div>
             {loginForm}
           </div>
+          {/* Website Top Teacher dẫn thẳng vào trang này (không còn trang đăng nhập trung gian),
+              nên phụ huynh/học sinh tra cứu tiến độ ngay tại đây. */}
+          <form
+            onSubmit={(e) => { e.preventDefault(); handleSearchProgress() }}
+            className="mt-4 rounded-3xl border border-slate-200 bg-white/80 p-4 sm:p-5"
+          >
+            <p className="flex items-center gap-2 text-sm font-bold text-slate-800">
+              <Search className="h-4 w-4 text-blue-600" />
+              {L('Phụ huynh / học sinh tra cứu tiến độ', 'Parents / students: check progress')}
+            </p>
+            <div className="mt-3 flex gap-2">
+              <label className="relative min-w-0 flex-1">
+                <span className="sr-only">{L('Mã học sinh', 'Student code')}</span>
+                <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={studentCode}
+                  onChange={(e) => setStudentCode(e.target.value)}
+                  placeholder={L('Nhập mã học sinh', 'Enter student code')}
+                  autoComplete="off"
+                  className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={!studentCode.trim()}
+                className="shrink-0 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {L('Xem tiến độ', 'View')}
+              </button>
+            </div>
+            <p className="mt-2 text-xs text-slate-400">{L('Không cần đăng nhập · mã học sinh do gia sư cung cấp.', 'No login needed · the code is provided by the tutor.')}</p>
+          </form>
           <p className="mt-5 flex items-center justify-center gap-1.5 text-center text-xs text-slate-500">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-            {L('Chỉ dành cho gia sư và quản trị hệ thống.', 'For tutors and system administrators only.')}
+            {L('Gia sư và quản trị đăng nhập ở khung trên.', 'Tutors and administrators sign in above.')}
           </p>
         </div>
       </div>
