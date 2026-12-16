@@ -7,6 +7,7 @@ import {
   Check,
   CheckCircle2,
   GraduationCap,
+  LogOut,
   MapPin,
   MonitorPlay,
   NotebookPen,
@@ -46,6 +47,8 @@ import {
   classHuntPromoPointsPer25Minutes,
   classHuntErrorReason,
   listAdminClassHunts,
+  resolveClassHuntRelease,
+  CLASS_HUNT_RELEASE_NOTE_MAX,
   previewClassHunt,
   publishClassHunt,
   type ClassHunt,
@@ -78,7 +81,18 @@ import {
 } from '@/lib/classHuntSchedule'
 import type { Student } from '@/types'
 
-type StatusFilter = 'all' | ClassHuntStatus
+type StatusFilter = 'all' | ClassHuntStatus | 'release_pending'
+
+function isReleasePending(hunt: ClassHunt) {
+  return hunt.status === 'claimed' && hunt.releaseRequest?.status === 'pending'
+}
+
+function formatDateTimeVN(iso?: string) {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
+}
 type SessionMode = 'all_remaining' | 'specific'
 type ClassOfferType = 'promo' | 'standard'
 
@@ -398,6 +412,9 @@ export function ClassHuntingPage() {
   const [cancelTarget, setCancelTarget] = useState<ClassHunt | null>(null)
   const [cancelling, setCancelling] = useState(false)
   const [archiveTarget, setArchiveTarget] = useState<ClassHunt | null>(null)
+  const [releaseTarget, setReleaseTarget] = useState<{ hunt: ClassHunt; decision: 'approve' | 'reject' } | null>(null)
+  const [releaseAdminNote, setReleaseAdminNote] = useState('')
+  const [resolvingRelease, setResolvingRelease] = useState(false)
   const [archiving, setArchiving] = useState(false)
   const [editTarget, setEditTarget] = useState<ClassHunt | null>(null)
   const [editNote, setEditNote] = useState('')
@@ -692,6 +709,36 @@ export function ClassHuntingPage() {
     }
   }
 
+  const openReleaseDecision = (hunt: ClassHunt, decision: 'approve' | 'reject') => {
+    setReleaseAdminNote('')
+    setReleaseTarget({ hunt, decision })
+  }
+
+  const handleResolveRelease = async () => {
+    if (!releaseTarget || resolvingRelease) return
+    setResolvingRelease(true)
+    try {
+      const result = await resolveClassHuntRelease(releaseTarget.hunt.id, releaseTarget.decision, releaseAdminNote)
+      toast.success(releaseTarget.decision === 'approve'
+        ? `Đã duyệt nhả lớp: gỡ ${result.releasedBookingCount} buổi khỏi lịch gia sư, trả ${result.releasedPoints} kim cương đang giữ cho học viên. Lớp đã mở lại cho gia sư khác.`
+        : 'Đã từ chối. Lớp vẫn giữ cho gia sư cũ, gia sư nhận được thông báo.')
+      setReleaseTarget(null)
+      await loadHunts()
+    } catch (error) {
+      console.error('Resolve class hunt release failed:', error)
+      const reason = classHuntErrorReason(error)
+      toast.error(reason === 'CLASS_HUNT_RELEASE_ALREADY_TAUGHT'
+        ? 'Lớp đã có buổi được điểm danh nên không nhả cả lớp được. Hãy xử lý từng ca ở Lịch xếp lớp hoặc từ chối yêu cầu.'
+        : reason === 'CLASS_HUNT_RELEASE_NOT_PENDING'
+          ? 'Yêu cầu này đã được xử lý hoặc gia sư đã rút. Danh sách đã được làm mới.'
+          : 'Chưa xử lý được yêu cầu nhả lớp. Vui lòng thử lại.')
+      setReleaseTarget(null)
+      await loadHunts()
+    } finally {
+      setResolvingRelease(false)
+    }
+  }
+
   const openEdit = (hunt: ClassHunt) => {
     setEditTarget(hunt)
     setEditNote(hunt.note || '')
@@ -805,7 +852,11 @@ export function ClassHuntingPage() {
   }
 
   const filteredHunts = useMemo(
-    () => statusFilter === 'all' ? hunts : hunts.filter((hunt) => hunt.status === statusFilter),
+    () => statusFilter === 'all'
+      ? hunts
+      : statusFilter === 'release_pending'
+        ? hunts.filter(isReleasePending)
+        : hunts.filter((hunt) => hunt.status === statusFilter),
     [hunts, statusFilter],
   )
   const counts = useMemo(() => ({
@@ -814,6 +865,7 @@ export function ClassHuntingPage() {
     claimed: hunts.filter((hunt) => hunt.status === 'claimed').length,
     cancelled: hunts.filter((hunt) => hunt.status === 'cancelled').length,
     expired: hunts.filter((hunt) => hunt.status === 'expired').length,
+    release_pending: hunts.filter(isReleasePending).length,
   }), [hunts])
 
   const confirmSlots = confirm?.preview.slots || []
@@ -1151,12 +1203,17 @@ export function ClassHuntingPage() {
             ['claimed', 'Đã nhận', counts.claimed],
             ['expired', 'Hết hạn', counts.expired],
             ['cancelled', 'Đã hủy', counts.cancelled],
+            ...(counts.release_pending > 0 || statusFilter === 'release_pending'
+              ? [['release_pending', 'Chờ duyệt nhả lớp', counts.release_pending] as [StatusFilter, string, number]]
+              : []),
           ] as Array<[StatusFilter, string, number]>).map(([status, label, count]) => (
             <button
               key={status}
               type="button"
               onClick={() => setStatusFilter(status)}
-              className={`min-h-9 shrink-0 rounded-lg px-3 text-xs font-bold transition active:scale-[0.98] ${statusFilter === status ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+              className={`min-h-9 shrink-0 rounded-lg px-3 text-xs font-bold transition active:scale-[0.98] ${statusFilter === status
+                ? (status === 'release_pending' ? 'bg-rose-600 text-white' : 'bg-blue-700 text-white')
+                : status === 'release_pending' ? 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200 hover:bg-rose-100' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
             >
               {label} ({count})
             </button>
@@ -1259,6 +1316,37 @@ export function ClassHuntingPage() {
                         </div>
                       )}
                       <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-slate-600"><CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />{formatSlots(hunt, true)}</p>
+                      {isReleasePending(hunt) && hunt.releaseRequest && (
+                        <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3">
+                          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-extrabold text-rose-800">
+                            <LogOut className="h-4 w-4" />
+                            Gia sư {hunt.releaseRequest.teacherCode || hunt.releaseRequest.teacherName} xin nhả lớp
+                            <span className="text-xs font-semibold text-rose-600">· {formatDateTimeVN(hunt.releaseRequest.requestedAt)}</span>
+                          </p>
+                          <p className="mt-1 text-sm text-rose-900"><span className="font-bold">Lý do:</span> {hunt.releaseRequest.reasonLabel}{hunt.releaseRequest.note ? ` — ${hunt.releaseRequest.note}` : ''}</p>
+                          <p className="mt-1 text-xs text-rose-700">Chưa duyệt thì lớp vẫn giữ cho gia sư này. Duyệt = gỡ các buổi chưa dạy khỏi lịch gia sư, trả kim cương đang giữ cho học viên, mở lại lớp trên Class Hunting.</p>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <Button type="button" size="sm" variant="danger" onClick={() => openReleaseDecision(hunt, 'approve')}>
+                              <Check className="h-4 w-4" />
+                              Duyệt nhả lớp
+                            </Button>
+                            <Button type="button" size="sm" variant="outline" onClick={() => openReleaseDecision(hunt, 'reject')}>
+                              <XCircle className="h-4 w-4" />
+                              Từ chối
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                      {hunt.lastRelease && !isReleasePending(hunt) && (
+                        <p className="mt-3 flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
+                          <LogOut className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <span className="min-w-0 break-words">
+                            {hunt.status === 'open' ? 'Mở lại sau khi' : 'Trước đây'} gia sư <b>{hunt.lastRelease.teacherCode || hunt.lastRelease.teacherName}</b> nhả lớp {formatDateTimeVN(hunt.lastRelease.releasedAt)}
+                            {' '}· {hunt.lastRelease.reasonLabel}{hunt.lastRelease.note ? ` — ${hunt.lastRelease.note}` : ''}
+                            {(hunt.releaseCount || 0) > 1 ? ` · đã bị nhả ${hunt.releaseCount} lần` : ''}
+                          </span>
+                        </p>
+                      )}
                     </div>
                     {hunt.status === 'open' && (
                       <div className="flex flex-wrap gap-2 self-start lg:flex-col lg:items-stretch">
@@ -1352,6 +1440,54 @@ export function ClassHuntingPage() {
         confirmVariant="danger"
         loading={cancelling}
       />
+      <Modal
+        open={Boolean(releaseTarget)}
+        onClose={() => { if (!resolvingRelease) setReleaseTarget(null) }}
+        title={releaseTarget?.decision === 'approve' ? 'Duyệt nhả lớp?' : 'Từ chối nhả lớp?'}
+        footer={(
+          <div className="grid grid-cols-2 gap-3">
+            <Button type="button" variant="outline" onClick={() => setReleaseTarget(null)} disabled={resolvingRelease}>Đóng</Button>
+            <Button
+              type="button"
+              variant={releaseTarget?.decision === 'approve' ? 'danger' : 'primary'}
+              onClick={() => void handleResolveRelease()}
+              loading={resolvingRelease}
+            >
+              {releaseTarget?.decision === 'approve' ? 'Duyệt nhả lớp' : 'Từ chối yêu cầu'}
+            </Button>
+          </div>
+        )}
+      >
+        {releaseTarget && (
+          <div className="space-y-3 text-sm text-slate-700">
+            <p className="font-semibold text-slate-900">
+              {releaseTarget.hunt.student?.name || 'Học viên'} · {releaseTarget.hunt.subject.name} · Gia sư {releaseTarget.hunt.releaseRequest?.teacherCode || releaseTarget.hunt.claimedTeacher?.code || releaseTarget.hunt.claimedTeacher?.name}
+            </p>
+            {releaseTarget.hunt.releaseRequest && (
+              <p className="rounded-lg bg-slate-100 px-3 py-2">
+                <b>Lý do:</b> {releaseTarget.hunt.releaseRequest.reasonLabel}{releaseTarget.hunt.releaseRequest.note ? ` — ${releaseTarget.hunt.releaseRequest.note}` : ''}
+              </p>
+            )}
+            {releaseTarget.decision === 'approve' ? (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900">
+                Các buổi chưa dạy sẽ bị gỡ khỏi lịch gia sư (trạng thái “đã nhả”), kim cương đang giữ của học viên cho các buổi đó được trả lại, và lớp mở lại trên Class Hunting cho gia sư khác nhận. Lớp đã có buổi điểm danh thì không duyệt được.
+              </p>
+            ) : (
+              <p className="rounded-lg border border-slate-200 bg-white px-3 py-2">Lớp và lịch dạy giữ nguyên cho gia sư hiện tại. Gia sư nhận được thông báo chưa được duyệt.</p>
+            )}
+            <label className="block">
+              <span className="text-xs font-bold text-slate-500">Ghi chú gửi gia sư (không bắt buộc)</span>
+              <textarea
+                value={releaseAdminNote}
+                onChange={(event) => setReleaseAdminNote(event.target.value.slice(0, CLASS_HUNT_RELEASE_NOTE_MAX))}
+                rows={2}
+                maxLength={CLASS_HUNT_RELEASE_NOTE_MAX}
+                className="mt-1 w-full resize-none rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              />
+            </label>
+          </div>
+        )}
+      </Modal>
       <ConfirmDialog
         open={Boolean(archiveTarget)}
         onClose={() => { if (!archiving) setArchiveTarget(null) }}

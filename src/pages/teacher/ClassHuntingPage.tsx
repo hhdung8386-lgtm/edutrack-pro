@@ -14,6 +14,8 @@ import {
   Info,
   Loader2,
   LogIn,
+  LogOut,
+  X,
   Megaphone,
   Monitor,
   MousePointerClick,
@@ -45,6 +47,11 @@ import {
   classHuntErrorReason,
   isClassHuntTaken,
   listTeacherClassHunts,
+  requestClassHuntRelease,
+  withdrawClassHuntRelease,
+  CLASS_HUNT_RELEASE_NOTE_MAX,
+  CLASS_HUNT_RELEASE_NOTE_MIN,
+  type ClassHuntReleaseReasonCode,
   type TeacherClassHunt,
 } from '@/lib/classHunting'
 import { describeClassHuntTeacherRequirements } from '@/lib/classHuntSchedule'
@@ -86,6 +93,19 @@ const CONFIRM_BUTTON = PRIMARY_BUTTON.replace('uppercase tracking-wide ', '')
 const TAKEN_BUTTON = 'inline-flex min-h-[46px] w-full cursor-not-allowed items-center justify-center rounded-xl bg-slate-200 px-4 text-sm font-bold text-slate-500'
 const CURRICULUM_BUTTON = 'inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-indigo-600 bg-white px-4 text-sm font-bold text-indigo-700 transition hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2'
 const NO_CURRICULUM_LABEL = 'inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 text-sm font-semibold text-slate-400'
+const RELEASE_BUTTON = 'inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-rose-400 bg-rose-50 px-4 text-sm font-bold text-rose-600 transition hover:bg-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50'
+const DANGER_BUTTON = 'inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-extrabold text-white shadow-sm transition hover:bg-rose-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-rose-300'
+
+function releaseErrorMessage(cause: unknown): string {
+  const reason = classHuntErrorReason(cause)
+  if (reason === 'CLASS_HUNT_RELEASE_TOO_LATE') return tl('Lớp sắp học (còn dưới 2 tiếng) nên không gửi yêu cầu nhả lớp được nữa. Vui lòng liên hệ giáo vụ.', 'The first lesson is less than 2 hours away, so you can no longer ask to release this class. Please contact the academic staff.')
+  if (reason === 'CLASS_HUNT_RELEASE_ALREADY_PENDING') return tl('Bạn đã gửi yêu cầu nhả lớp này, vui lòng chờ giáo vụ duyệt.', 'You already asked to release this class. Please wait for the staff to review it.')
+  if (reason === 'CLASS_HUNT_RELEASE_NOT_OWNER') return tl('Bạn không còn là gia sư nhận lớp này.', 'You are no longer the tutor of this class.')
+  if (reason === 'CLASS_HUNT_RELEASE_NOTE_REQUIRED') return tl('Vui lòng ghi rõ lý do nhả lớp.', 'Please describe your reason.')
+  if (reason === 'CLASS_HUNT_RELEASE_REASON_INVALID') return tl('Vui lòng chọn lý do nhả lớp.', 'Please choose a reason.')
+  return tl('Chưa gửi được yêu cầu nhả lớp. Vui lòng thử lại.', 'Could not send the release request. Please try again.')
+}
+
 const MINE_BUTTON = 'inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-emerald-600 bg-white px-4 text-sm font-bold text-emerald-700 transition hover:bg-emerald-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2'
 
 function firstSlotDate(hunt: TeacherClassHunt): string {
@@ -351,6 +371,11 @@ export function TeacherClassHuntingPage() {
   const [confirmingHunt, setConfirmingHunt] = useState<TeacherClassHunt | null>(null)
   const [agreed, setAgreed] = useState(false)
   const [claimFailure, setClaimFailure] = useState<ClaimFailure | null>(null)
+  const [releasingHunt, setReleasingHunt] = useState<TeacherClassHunt | null>(null)
+  const [releaseReason, setReleaseReason] = useState<ClassHuntReleaseReasonCode | ''>('')
+  const [releaseNote, setReleaseNote] = useState('')
+  const [releaseSubmitting, setReleaseSubmitting] = useState(false)
+  const [withdrawingId, setWithdrawingId] = useState<string | null>(null)
   const mountedRef = useRef(false)
   const inFlightRef = useRef(false)
   const queuedRefreshRef = useRef(false)
@@ -540,6 +565,59 @@ export function TeacherClassHuntingPage() {
       if (failure.refresh) await refresh(true)
     } finally {
       if (mountedRef.current) setClaimingId(null)
+    }
+  }
+
+  const openRelease = (hunt: TeacherClassHunt) => {
+    setReleaseReason('')
+    setReleaseNote('')
+    setReleasingHunt(hunt)
+  }
+
+  const closeRelease = () => {
+    if (releaseSubmitting) return
+    setReleasingHunt(null)
+  }
+
+  const trimmedReleaseNote = releaseNote.trim()
+  const releaseReady = releaseReason === 'student_requested_change'
+    || (releaseReason === 'other' && trimmedReleaseNote.length >= CLASS_HUNT_RELEASE_NOTE_MIN)
+
+  const updateClaimedHunt = (huntId: string, patch: Partial<TeacherClassHunt>) => {
+    setClaimedHunts((current) => current.map((item) => (item.id === huntId ? { ...item, ...patch } : item)))
+  }
+
+  const submitRelease = async () => {
+    const hunt = releasingHunt
+    if (!hunt || !releaseReason || !releaseReady || releaseSubmitting) return
+    setReleaseSubmitting(true)
+    try {
+      const request = await requestClassHuntRelease(hunt.id, releaseReason, releaseReason === 'other' ? trimmedReleaseNote : '')
+      if (request) updateClaimedHunt(hunt.id, { releaseRequest: request })
+      setReleasingHunt(null)
+      toast.success(L('Đã gửi yêu cầu nhả lớp. Lớp vẫn được giữ cho bạn cho tới khi giáo vụ duyệt.', 'Release request sent. The class stays yours until the staff approves it.'))
+      void refresh(true)
+    } catch (releaseError) {
+      console.error('Request class hunt release failed:', releaseError)
+      toast.error(releaseErrorMessage(releaseError))
+    } finally {
+      if (mountedRef.current) setReleaseSubmitting(false)
+    }
+  }
+
+  const withdrawRelease = async (hunt: TeacherClassHunt) => {
+    if (withdrawingId) return
+    setWithdrawingId(hunt.id)
+    try {
+      const request = await withdrawClassHuntRelease(hunt.id)
+      if (request) updateClaimedHunt(hunt.id, { releaseRequest: request })
+      toast.success(L('Đã rút yêu cầu nhả lớp. Bạn tiếp tục dạy lớp này theo lịch.', 'Release request withdrawn. You keep teaching this class.'))
+      void refresh(true)
+    } catch (withdrawError) {
+      console.error('Withdraw class hunt release failed:', withdrawError)
+      toast.error(L('Chưa rút được yêu cầu. Vui lòng thử lại.', 'Could not withdraw the request. Please try again.'))
+    } finally {
+      if (mountedRef.current) setWithdrawingId(null)
     }
   }
 
@@ -797,6 +875,14 @@ export function TeacherClassHuntingPage() {
                         ) : (
                           <button type="button" disabled className={TAKEN_BUTTON}>{L('Đã có gia sư nhận', 'Taken')}</button>
                         )}
+                        {mine && (
+                          <ReleaseControls
+                            hunt={hunt}
+                            withdrawing={withdrawingId === hunt.id}
+                            onRelease={() => openRelease(hunt)}
+                            onWithdraw={() => void withdrawRelease(hunt)}
+                          />
+                        )}
                       </div>
                     </div>
                   </article>
@@ -951,6 +1037,99 @@ export function TeacherClassHuntingPage() {
       </Modal>
 
       <Modal
+        open={Boolean(releasingHunt)}
+        onClose={closeRelease}
+        ariaLabelledBy="class-hunt-release-title"
+        footer={releasingHunt && (
+          <div className="grid grid-cols-2 gap-3">
+            <button type="button" onClick={closeRelease} disabled={releaseSubmitting} className={OUTLINE_BUTTON}>
+              {L('Hủy bỏ', 'Cancel')}
+            </button>
+            <button type="button" onClick={() => void submitRelease()} disabled={!releaseReady || releaseSubmitting} className={DANGER_BUTTON}>
+              {releaseSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              {L('Xác nhận nhả lớp', 'Confirm release')}
+            </button>
+          </div>
+        )}
+      >
+        {releasingHunt && (
+          <div className="space-y-4">
+            <div className="flex items-start gap-4">
+              <span className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-700" aria-hidden="true">
+                <CalendarDays className="h-7 w-7" />
+                <LogOut className="absolute bottom-2.5 right-2 h-4 w-4 rounded bg-rose-50 text-rose-600" />
+              </span>
+              <div className="min-w-0 flex-1 pt-1">
+                <h2 id="class-hunt-release-title" className="text-xl font-black text-slate-800">{L('Xác nhận nhả lớp', 'Release this class')}</h2>
+                <p className="mt-1 text-sm text-slate-500">{L('Vui lòng chọn lý do bạn muốn nhả lớp.', 'Please choose why you want to release this class.')}</p>
+                <p className="mt-1 break-words text-xs font-semibold text-slate-600">{releasingHunt.subject.name} · {releasingHunt.sessionCount} {L('buổi', 'lessons')} · {L('Bắt đầu', 'Starts')} {dayMonth(firstSlotDate(releasingHunt))}</p>
+              </div>
+              <button
+                type="button"
+                onClick={closeRelease}
+                disabled={releaseSubmitting}
+                className="-mr-2 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                aria-label={L('Đóng', 'Close')}
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5" role="radiogroup" aria-label={L('Lý do nhả lớp', 'Reason')}>
+              {([
+                ['student_requested_change', L('Học viên yêu cầu đổi gia sư.', 'The student asked to change tutor.')],
+                ['other', L('Lý do khác (bắt buộc ghi rõ).', 'Other reason (please describe).')],
+              ] as Array<[ClassHuntReleaseReasonCode, string]>).map(([code, label], index) => {
+                const selected = releaseReason === code
+                return (
+                  <label
+                    key={code}
+                    className={`flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-3 text-sm font-semibold transition ${selected ? 'border-emerald-300 bg-emerald-50 text-slate-900' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'}`}
+                  >
+                    <input
+                      type="radio"
+                      name="class-hunt-release-reason"
+                      value={code}
+                      checked={selected}
+                      onChange={() => setReleaseReason(code)}
+                      className="h-5 w-5 accent-emerald-600"
+                      {...(index === 0 ? { 'data-modal-initial-focus': true } : {})}
+                    />
+                    {label}
+                  </label>
+                )
+              })}
+            </div>
+
+            {releaseReason === 'other' && (
+              <div className="relative">
+                <textarea
+                  value={releaseNote}
+                  onChange={(event) => setReleaseNote(event.target.value.slice(0, CLASS_HUNT_RELEASE_NOTE_MAX))}
+                  maxLength={CLASS_HUNT_RELEASE_NOTE_MAX}
+                  rows={3}
+                  autoFocus
+                  placeholder={L('Vui lòng nhập lý do nhả lớp...', 'Describe your reason...')}
+                  className="w-full resize-none rounded-xl border border-slate-200 bg-white px-4 pb-7 pt-3 text-sm text-slate-800 placeholder:text-slate-400 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                  aria-label={L('Lý do nhả lớp', 'Reason')}
+                />
+                <span className="pointer-events-none absolute bottom-2.5 right-3 text-xs text-slate-400">{releaseNote.length}/{CLASS_HUNT_RELEASE_NOTE_MAX}</span>
+              </div>
+            )}
+
+            <p className="flex items-start gap-2 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 text-xs leading-5 text-sky-800">
+              <Info className="mt-0.5 h-4 w-4 shrink-0" />
+              {L('Gửi xong, lớp vẫn là của bạn cho tới khi giáo vụ duyệt. Vui lòng tiếp tục dạy theo lịch nếu chưa được duyệt.', 'After you send this, the class stays yours until the staff approves it. Keep teaching on schedule until then.')}
+            </p>
+            <p className="flex items-start gap-3 rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-800">
+              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-500" />
+              {L('Lịch sử và lý do nhả lớp sẽ được lưu lại để giáo vụ xem xét và đánh giá mức độ uy tín của gia sư.', 'Your release history and reasons are kept for the staff to review your reliability.')}
+            </p>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
         open={Boolean(claimFailure)}
         onClose={() => setClaimFailure(null)}
         title={claimFailure?.title}
@@ -994,6 +1173,61 @@ const ANNOUNCEMENT_STEPS: Array<{ icon: typeof LogIn; text: ReactNode; textEn: R
 ]
 
 /** Center announcement for the Class Hunting page; collapsible and remembered per device. */
+/** "Nhả lớp" area on the tutor's own claimed class: request, pending state or nothing once too late. */
+function ReleaseControls({
+  hunt,
+  withdrawing,
+  onRelease,
+  onWithdraw,
+}: {
+  hunt: TeacherClassHunt
+  withdrawing: boolean
+  onRelease: () => void
+  onWithdraw: () => void
+}) {
+  const lang = useLang()
+  const L = (vi: string, en: string) => (lang === 'en' ? en : vi)
+  const request = hunt.releaseRequest
+  // Re-check the 2-hour cut-off every minute so the button disappears on time.
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+  if (request?.status === 'pending') {
+    return (
+      <div className="w-full rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-center">
+        <p className="text-xs font-bold text-amber-800">{L('Đã gửi yêu cầu nhả lớp — chờ giáo vụ duyệt', 'Release requested — waiting for staff')}</p>
+        <p className="mt-0.5 text-[11px] text-amber-700">{L('Lớp vẫn là của bạn, vui lòng dạy theo lịch.', 'The class is still yours; keep teaching.')}</p>
+        <button
+          type="button"
+          onClick={onWithdraw}
+          disabled={withdrawing}
+          className="mt-1.5 inline-flex items-center gap-1 text-xs font-bold text-slate-600 underline underline-offset-2 hover:text-slate-900 disabled:opacity-50"
+        >
+          {withdrawing && <Loader2 className="h-3 w-3 animate-spin" />}
+          {L('Rút yêu cầu', 'Withdraw request')}
+        </button>
+      </div>
+    )
+  }
+  const deadlineMs = hunt.releaseDeadline ? Date.parse(hunt.releaseDeadline) : NaN
+  if (!Number.isFinite(deadlineMs) || nowMs > deadlineMs) return null
+  return (
+    <>
+      <button type="button" onClick={onRelease} className={RELEASE_BUTTON}>
+        <LogOut className="h-4 w-4" />{L('Nhả lớp', 'Release class')}
+      </button>
+      {request?.status === 'rejected' && (
+        <p className="w-full text-center text-[11px] leading-4 text-rose-600">
+          {L('Giáo vụ chưa duyệt yêu cầu nhả lớp trước.', 'Your last release request was not approved.')}
+          {request.adminNote ? ` ${request.adminNote}` : ''}
+        </p>
+      )}
+    </>
+  )
+}
+
 function ClassHuntingAnnouncement() {
   const lang = useLang()
   const L = (vi: string, en: string) => (lang === 'en' ? en : vi)

@@ -175,6 +175,45 @@ export interface ClassHunt {
   note?: string
   /** "Lớp ưu đãi": tutor pay is reduced by this % (10–50). Absent = regular class. */
   promoDiscountPercent?: number
+  /** "Nhả lớp": the claiming tutor's request (admin: claimed classes; tutor: own claim). */
+  releaseRequest?: ClassHuntReleaseRequest
+  /** Admin only: the latest approved release, so operators see why the class reopened. */
+  lastRelease?: ClassHuntLastRelease
+  releaseCount?: number
+}
+
+export type ClassHuntReleaseReasonCode = 'student_requested_change' | 'other'
+export type ClassHuntReleaseRequestStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn'
+export const CLASS_HUNT_RELEASE_NOTE_MAX = 300
+export const CLASS_HUNT_RELEASE_NOTE_MIN = 5
+
+export interface ClassHuntReleaseRequest {
+  status: ClassHuntReleaseRequestStatus
+  teacherId: string
+  teacherCode: string
+  teacherName: string
+  reasonCode: ClassHuntReleaseReasonCode
+  reasonLabel: string
+  note: string
+  requestedAt?: string
+  resolvedAt?: string
+  resolvedByName?: string
+  adminNote?: string
+}
+
+export interface ClassHuntLastRelease {
+  teacherCode: string
+  teacherName: string
+  reasonLabel: string
+  note: string
+  releasedAt?: string
+  releasedBookingCount: number
+  releasedPoints: number
+}
+
+export function classHuntReleaseReasonLabel(code: ClassHuntReleaseReasonCode, lang: 'vi' | 'en' = 'vi'): string {
+  if (code === 'student_requested_change') return lang === 'en' ? 'The student asked to change tutor' : 'Học viên yêu cầu đổi gia sư'
+  return lang === 'en' ? 'Other reason' : 'Lý do khác'
 }
 
 /** The teacher endpoint deliberately does not include a student object. */
@@ -182,6 +221,8 @@ export type TeacherClassHunt = Omit<ClassHunt, 'student' | 'eligibleTeachers'> &
   /** Recently taken offers only: the claiming tutor's public nickname. */
   claimedTeacherCode?: string
   claimedByMe?: boolean
+  /** Own claim only: "Nhả lớp" can be requested until this moment (2h before lesson 1). */
+  releaseDeadline?: string
   /** Open offers only: textbook links of the package (absent on an older backend). */
   curriculumLink?: string
   supplementaryCurriculumLink?: string
@@ -278,6 +319,17 @@ const updateCallable = httpsCallable<{
   promoDiscountPercent: number | null
 }, unknown>(functions, 'updateClassHunt')
 const claimCallable = httpsCallable<{ huntId: string; clientRequestId: string }, unknown>(functions, 'claimClassHunt')
+const requestReleaseCallable = httpsCallable<{
+  huntId: string
+  action: 'request' | 'withdraw'
+  reasonCode?: ClassHuntReleaseReasonCode
+  note?: string
+}, unknown>(functions, 'requestClassHuntRelease')
+const resolveReleaseCallable = httpsCallable<{
+  huntId: string
+  decision: 'approve' | 'reject'
+  adminNote?: string
+}, unknown>(functions, 'resolveClassHuntRelease')
 const markTeacherNotificationsReadCallable = httpsCallable<{ notificationIds: string[] }, unknown>(
   functions,
   'markTeacherNotificationsRead',
@@ -553,6 +605,42 @@ function previewFrom(value: unknown): ClassHuntPreview {
   }
 }
 
+function releaseRequestFrom(value: unknown): ClassHuntReleaseRequest | undefined {
+  const data = asRecord(value)
+  const status = data.status === 'pending' || data.status === 'approved' || data.status === 'rejected' || data.status === 'withdrawn'
+    ? data.status
+    : undefined
+  const reasonCode = data.reasonCode === 'student_requested_change' || data.reasonCode === 'other' ? data.reasonCode : undefined
+  if (!status || !reasonCode) return undefined
+  return {
+    status,
+    teacherId: text(data.teacherId) || '',
+    teacherCode: text(data.teacherCode) || '',
+    teacherName: text(data.teacherName) || '',
+    reasonCode,
+    reasonLabel: text(data.reasonLabel) || classHuntReleaseReasonLabel(reasonCode),
+    note: text(data.note) || '',
+    ...(text(data.requestedAt) ? { requestedAt: text(data.requestedAt) } : {}),
+    ...(text(data.resolvedAt) ? { resolvedAt: text(data.resolvedAt) } : {}),
+    ...(text(data.resolvedByName) ? { resolvedByName: text(data.resolvedByName) } : {}),
+    ...(text(data.adminNote) ? { adminNote: text(data.adminNote) } : {}),
+  }
+}
+
+function lastReleaseFrom(value: unknown): ClassHuntLastRelease | undefined {
+  const data = asRecord(value)
+  if (!text(data.reasonLabel) && !text(data.releasedAt)) return undefined
+  return {
+    teacherCode: text(data.teacherCode) || '',
+    teacherName: text(data.teacherName) || '',
+    reasonLabel: text(data.reasonLabel) || '',
+    note: text(data.note) || '',
+    ...(text(data.releasedAt) ? { releasedAt: text(data.releasedAt) } : {}),
+    releasedBookingCount: numberValue(data.releasedBookingCount) || 0,
+    releasedPoints: numberValue(data.releasedPoints) || 0,
+  }
+}
+
 function huntFrom(value: unknown): ClassHunt {
   const data = asRecord(value)
   const slots = slotsFrom(data.slots ?? data.sessions)
@@ -592,6 +680,9 @@ function huntFrom(value: unknown): ClassHunt {
     ...(classHuntPromoDiscountFrom(data.promoDiscountPercent) ? { promoDiscountPercent: classHuntPromoDiscountFrom(data.promoDiscountPercent) } : {}),
     ...(weeklySlotsFrom(data.weeklySlots) ? { weeklySlots: weeklySlotsFrom(data.weeklySlots) } : {}),
     ...(numberValue(data.activeTeacherCount) !== undefined ? { activeTeacherCount: numberValue(data.activeTeacherCount) } : {}),
+    ...(releaseRequestFrom(data.releaseRequest) ? { releaseRequest: releaseRequestFrom(data.releaseRequest) } : {}),
+    ...(lastReleaseFrom(data.lastRelease) ? { lastRelease: lastReleaseFrom(data.lastRelease) } : {}),
+    ...(numberValue(data.releaseCount) ? { releaseCount: numberValue(data.releaseCount) } : {}),
   }
 }
 
@@ -621,6 +712,8 @@ function teacherHuntFrom(value: unknown): TeacherClassHunt {
     ...(dateFrom(data.claimedAt ?? data.claimedAtMs) ? { claimedAt: dateFrom(data.claimedAt ?? data.claimedAtMs) } : {}),
     ...(text(data.claimedTeacherCode) ? { claimedTeacherCode: text(data.claimedTeacherCode) } : {}),
     ...(typeof data.claimedByMe === 'boolean' ? { claimedByMe: data.claimedByMe } : {}),
+    ...(text(data.releaseDeadline) ? { releaseDeadline: text(data.releaseDeadline) } : {}),
+    ...(releaseRequestFrom(data.releaseRequest) ? { releaseRequest: releaseRequestFrom(data.releaseRequest) } : {}),
   }
 }
 
@@ -702,6 +795,35 @@ export async function claimClassHunt(huntId: string, clientRequestId: string): P
     ...(status ? { status } : {}),
     ...(data.hunt ? { hunt: teacherHuntFrom(data.hunt) } : {}),
     ...(Array.isArray(data.bookingIds) ? { bookingIds: data.bookingIds.filter((id): id is string => typeof id === 'string') } : {}),
+  }
+}
+
+/** Tutor: ask to hand a claimed class back. Nothing is released until an operator approves. */
+export async function requestClassHuntRelease(
+  huntId: string,
+  reasonCode: ClassHuntReleaseReasonCode,
+  note: string,
+): Promise<ClassHuntReleaseRequest | null> {
+  const result = await requestReleaseCallable({ huntId, action: 'request', reasonCode, note: note.trim() })
+  return releaseRequestFrom(asRecord(result.data).releaseRequest) ?? null
+}
+
+export async function withdrawClassHuntRelease(huntId: string): Promise<ClassHuntReleaseRequest | null> {
+  const result = await requestReleaseCallable({ huntId, action: 'withdraw' })
+  return releaseRequestFrom(asRecord(result.data).releaseRequest) ?? null
+}
+
+/** Operator: approve (release untaught lessons, return held diamonds, reopen) or reject. */
+export async function resolveClassHuntRelease(
+  huntId: string,
+  decision: 'approve' | 'reject',
+  adminNote = '',
+): Promise<{ releasedBookingCount: number; releasedPoints: number }> {
+  const result = await resolveReleaseCallable({ huntId, decision, adminNote: adminNote.trim() })
+  const data = asRecord(result.data)
+  return {
+    releasedBookingCount: numberValue(data.releasedBookingCount) || 0,
+    releasedPoints: numberValue(data.releasedPoints) || 0,
   }
 }
 

@@ -1849,3 +1849,58 @@ export function serializeClassHuntPublicOffer(hunt: {
     ...(note ? { note } : {}),
   }
 }
+
+/* ------------------------------------------------------------------------ */
+/* "Nhả lớp": the claiming tutor hands a Class Hunting class back.           */
+/* ------------------------------------------------------------------------ */
+
+export const CLASS_HUNT_RELEASE_REASON_CODES = ['student_requested_change', 'other'] as const
+export type ClassHuntReleaseReasonCode = typeof CLASS_HUNT_RELEASE_REASON_CODES[number]
+export const CLASS_HUNT_RELEASE_REASON_LABELS: Record<ClassHuntReleaseReasonCode, string> = {
+  student_requested_change: 'Học viên yêu cầu đổi gia sư',
+  other: 'Lý do khác',
+}
+export const CLASS_HUNT_RELEASE_NOTE_MAX = 300
+export const CLASS_HUNT_RELEASE_NOTE_MIN = 5
+/** A tutor may hand a class back only while its first lesson is at least this far away. */
+export const CLASS_HUNT_RELEASE_NOTICE_MS = 2 * 60 * 60 * 1000
+
+export function normalizeClassHuntReleaseReason(input: { reasonCode?: unknown; note?: unknown }): {
+  reasonCode: ClassHuntReleaseReasonCode
+  note: string
+} {
+  const reasonCode = input.reasonCode
+  if (typeof reasonCode !== 'string' || !(CLASS_HUNT_RELEASE_REASON_CODES as readonly string[]).includes(reasonCode)) {
+    throw new ClassHuntValidationError('CLASS_HUNT_RELEASE_REASON_INVALID', 'Vui lòng chọn lý do nhả lớp.')
+  }
+  const note = typeof input.note === 'string'
+    ? input.note.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()
+    : ''
+  if (note.length > CLASS_HUNT_RELEASE_NOTE_MAX) {
+    throw new ClassHuntValidationError('CLASS_HUNT_RELEASE_NOTE_TOO_LONG', `Lý do tối đa ${CLASS_HUNT_RELEASE_NOTE_MAX} ký tự.`)
+  }
+  if (reasonCode === 'other' && note.length < CLASS_HUNT_RELEASE_NOTE_MIN) {
+    throw new ClassHuntValidationError('CLASS_HUNT_RELEASE_NOTE_REQUIRED', 'Vui lòng ghi rõ lý do nhả lớp.')
+  }
+  return { reasonCode: reasonCode as ClassHuntReleaseReasonCode, note }
+}
+
+/** Last moment (ms) the tutor can still release: first lesson start minus the notice. */
+export function classHuntReleaseDeadlineMs(sessions: ClassHuntSession[]): number | null {
+  let firstStartMs: number | null = null
+  for (const session of sessions) {
+    const startsAtMs = classHuntDateTimeMs(session.dateISO, session.requestedStart)
+    if (startsAtMs === null) return null
+    if (firstStartMs === null || startsAtMs < firstStartMs) firstStartMs = startsAtMs
+  }
+  return firstStartMs === null ? null : firstStartMs - CLASS_HUNT_RELEASE_NOTICE_MS
+}
+
+/**
+ * Booking ids for one claim. A released class can be claimed again, and the
+ * released rows keep their ids, so every later claim round gets its own prefix.
+ */
+export function classHuntClaimBookingIds(huntId: string, claimRound: number, sessionCount: number): string[] {
+  const prefix = Number.isSafeInteger(claimRound) && claimRound > 1 ? `${huntId}_r${claimRound}` : huntId
+  return Array.from({ length: sessionCount }, (_, index) => `${prefix}_${index + 1}`)
+}

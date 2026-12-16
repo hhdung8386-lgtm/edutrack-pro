@@ -1511,6 +1511,8 @@ export {
   archiveClassHunt,
   updateClassHunt,
   claimClassHunt,
+  requestClassHuntRelease,
+  resolveClassHuntRelease,
   markTeacherNotificationsRead,
   publicClassHunts,
 } from './classHuntingFunctions'

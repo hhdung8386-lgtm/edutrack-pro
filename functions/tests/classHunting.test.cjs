@@ -1087,3 +1087,34 @@ test('website leads: VN phone required, sources whitelisted, links only http(s)'
     name: 'Mẹ Bin', phone: '0912345678', status: 'new', referrer: 'https://google.com/', message: 'Gia sư: Trino',
   })
 })
+
+test('Nhả lớp: reason required, "other" needs a written note, 300 chars max', () => {
+  const { normalizeClassHuntReleaseReason } = require('../lib/classHunting.js')
+  assert.deepEqual(
+    normalizeClassHuntReleaseReason({ reasonCode: 'student_requested_change' }),
+    { reasonCode: 'student_requested_change', note: '' },
+  )
+  assert.deepEqual(
+    normalizeClassHuntReleaseReason({ reasonCode: 'other', note: '  Bận   lịch cố định  ' }),
+    { reasonCode: 'other', note: 'Bận lịch cố định' },
+  )
+  assert.throws(() => normalizeClassHuntReleaseReason({ reasonCode: 'other', note: '  ' }), /ghi rõ lý do/)
+  assert.throws(() => normalizeClassHuntReleaseReason({ reasonCode: 'nope' }), /chọn lý do/)
+  assert.throws(() => normalizeClassHuntReleaseReason({ reasonCode: 'other', note: 'x'.repeat(301) }), /tối đa 300/)
+})
+
+test('Nhả lớp: deadline is 2 hours before the earliest lesson (Vietnam time)', () => {
+  const { classHuntReleaseDeadlineMs } = require('../lib/classHunting.js')
+  const session = (dateISO, requestedStart) => ({ dateISO, requestedStart })
+  const deadline = classHuntReleaseDeadlineMs([session('2026-12-20', '19:00'), session('2026-12-18', '09:30')])
+  // 2026-12-18 09:30 VN = 02:30 UTC; minus 2h = 00:30 UTC.
+  assert.equal(deadline, Date.UTC(2026, 11, 18, 0, 30))
+  assert.equal(classHuntReleaseDeadlineMs([]), null)
+})
+
+test('Nhả lớp: a re-claim after release never reuses released booking ids', () => {
+  const { classHuntClaimBookingIds } = require('../lib/classHunting.js')
+  assert.deepEqual(classHuntClaimBookingIds('hunt1', 1, 2), ['hunt1_1', 'hunt1_2'])
+  assert.deepEqual(classHuntClaimBookingIds('hunt1', 2, 2), ['hunt1_r2_1', 'hunt1_r2_2'])
+  assert.deepEqual(classHuntClaimBookingIds('hunt1', 3, 1), ['hunt1_r3_1'])
+})

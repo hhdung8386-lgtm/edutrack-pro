@@ -52,6 +52,14 @@ import {
   classHuntArchiveDecision,
   classHuntSubjectRate,
   classHuntTeacherScheduleWindow,
+  classHuntBookingPoints,
+  classHuntClaimBookingIds,
+  classHuntReleaseDeadlineMs,
+  normalizeClassHuntReleaseReason,
+  CLASS_HUNT_RELEASE_REASON_LABELS,
+  CLASS_HUNT_DEFAULT_TTL_MINUTES,
+  CLASS_HUNT_RELEASE_NOTE_MAX,
+  type ClassHuntReleaseReasonCode,
   CLASS_HUNT_ACTIVE_BOOKING_STATUSES,
   type ClassHuntBookingLike,
   type ClassHuntCompensation,
@@ -166,6 +174,101 @@ type StoredClassHunt = {
   archivedAtMs?: number
   cancelledByUid?: string
   cancelledAtMs?: number
+  /** 1 for the first claim; +1 each time the claiming tutor released it ("Nhả lớp"). */
+  claimRound?: number
+  releaseCount?: number
+  lastRelease?: StoredClassHuntRelease
+  /** Tutor's "Nhả lớp" request; only an operator approval releases the class. */
+  releaseRequest?: StoredClassHuntReleaseRequest
+}
+
+type ClassHuntReleaseRequestStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn'
+
+type StoredClassHuntReleaseRequest = {
+  status: ClassHuntReleaseRequestStatus
+  teacherId: string
+  teacherCode: string
+  teacherName: string
+  reasonCode: ClassHuntReleaseReasonCode
+  note: string
+  requestedAtMs: number
+  resolvedAtMs?: number
+  resolvedByUid?: string
+  resolvedByName?: string
+  adminNote?: string
+}
+
+function storedClassHuntReleaseRequest(value: unknown): StoredClassHuntReleaseRequest | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const data = value as Record<string, unknown>
+  const status = data.status === 'pending' || data.status === 'approved' || data.status === 'rejected' || data.status === 'withdrawn'
+    ? data.status
+    : null
+  const reasonCode = data.reasonCode === 'student_requested_change' || data.reasonCode === 'other' ? data.reasonCode : null
+  const requestedAtMs = timestampMillis(data.requestedAtMs)
+  const teacherId = cleanText(data.teacherId, 160)
+  if (!status || !reasonCode || requestedAtMs === null || !teacherId) return undefined
+  const resolvedAtMs = timestampMillis(data.resolvedAtMs)
+  return {
+    status,
+    teacherId,
+    teacherCode: cleanText(data.teacherCode, 80),
+    teacherName: cleanText(data.teacherName, 160),
+    reasonCode,
+    note: cleanText(data.note, 300),
+    requestedAtMs,
+    ...(resolvedAtMs !== null ? { resolvedAtMs } : {}),
+    ...(cleanText(data.resolvedByUid, 160) ? { resolvedByUid: cleanText(data.resolvedByUid, 160) } : {}),
+    ...(cleanText(data.resolvedByName, 100) ? { resolvedByName: cleanText(data.resolvedByName, 100) } : {}),
+    ...(cleanText(data.adminNote, 300) ? { adminNote: cleanText(data.adminNote, 300) } : {}),
+  }
+}
+
+function serializeReleaseRequest(value: StoredClassHuntReleaseRequest) {
+  return {
+    status: value.status,
+    teacherId: value.teacherId,
+    teacherCode: value.teacherCode,
+    teacherName: value.teacherName,
+    reasonCode: value.reasonCode,
+    reasonLabel: CLASS_HUNT_RELEASE_REASON_LABELS[value.reasonCode],
+    note: value.note,
+    requestedAt: isoFromMillis(value.requestedAtMs),
+    ...(value.resolvedAtMs !== undefined ? { resolvedAt: isoFromMillis(value.resolvedAtMs) } : {}),
+    ...(value.resolvedByName ? { resolvedByName: value.resolvedByName } : {}),
+    ...(value.adminNote ? { adminNote: value.adminNote } : {}),
+  }
+}
+
+type StoredClassHuntRelease = {
+  teacherId: string
+  teacherCode: string
+  teacherName: string
+  reasonCode: ClassHuntReleaseReasonCode
+  note: string
+  releasedAtMs: number
+  releasedBookingCount: number
+  releasedPoints: number
+}
+
+function storedClassHuntRelease(value: unknown): StoredClassHuntRelease | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const data = value as Record<string, unknown>
+  const reasonCode = data.reasonCode === 'student_requested_change' || data.reasonCode === 'other' ? data.reasonCode : null
+  const releasedAtMs = timestampMillis(data.releasedAtMs)
+  if (!reasonCode || releasedAtMs === null) return undefined
+  const count = Number(data.releasedBookingCount)
+  const points = Number(data.releasedPoints)
+  return {
+    teacherId: cleanText(data.teacherId, 160),
+    teacherCode: cleanText(data.teacherCode, 80),
+    teacherName: cleanText(data.teacherName, 160),
+    reasonCode,
+    note: cleanText(data.note, 300),
+    releasedAtMs,
+    releasedBookingCount: Number.isSafeInteger(count) && count >= 0 ? count : 0,
+    releasedPoints: Number.isFinite(points) && points >= 0 ? points : 0,
+  }
 }
 
 function error(
@@ -329,6 +432,10 @@ function requireStoredHunt(id: string, data: DocumentData): StoredClassHunt {
     ...(timestampMillis(data.archivedAtMs) !== null ? { archivedAtMs: timestampMillis(data.archivedAtMs)! } : {}),
     ...(typeof data.cancelledByUid === 'string' ? { cancelledByUid: data.cancelledByUid } : {}),
     ...(timestampMillis(data.cancelledAtMs ?? data.cancelledAt) !== null ? { cancelledAtMs: timestampMillis(data.cancelledAtMs ?? data.cancelledAt)! } : {}),
+    ...(Number.isSafeInteger(Number(data.claimRound)) && Number(data.claimRound) > 1 ? { claimRound: Number(data.claimRound) } : {}),
+    ...(Number.isSafeInteger(Number(data.releaseCount)) && Number(data.releaseCount) > 0 ? { releaseCount: Number(data.releaseCount) } : {}),
+    ...(storedClassHuntRelease(data.lastRelease) ? { lastRelease: storedClassHuntRelease(data.lastRelease)! } : {}),
+    ...(storedClassHuntReleaseRequest(data.releaseRequest) ? { releaseRequest: storedClassHuntReleaseRequest(data.releaseRequest)! } : {}),
   }
 }
 
@@ -860,6 +967,21 @@ function serializeAdminHunt(
     } : {}),
     ...(hunt.claimedAtMs ? { claimedAt: isoFromMillis(hunt.claimedAtMs) } : {}),
     ...(hunt.cancelledAtMs ? { cancelledAt: isoFromMillis(hunt.cancelledAtMs) } : {}),
+    ...(hunt.lastRelease ? {
+      lastRelease: {
+        teacherId: hunt.lastRelease.teacherId,
+        teacherCode: hunt.lastRelease.teacherCode,
+        teacherName: hunt.lastRelease.teacherName,
+        reasonCode: hunt.lastRelease.reasonCode,
+        reasonLabel: CLASS_HUNT_RELEASE_REASON_LABELS[hunt.lastRelease.reasonCode],
+        note: hunt.lastRelease.note,
+        releasedAt: isoFromMillis(hunt.lastRelease.releasedAtMs),
+        releasedBookingCount: hunt.lastRelease.releasedBookingCount,
+        releasedPoints: hunt.lastRelease.releasedPoints,
+      },
+      releaseCount: hunt.releaseCount || 1,
+    } : {}),
+    ...(hunt.releaseRequest && hunt.status === 'claimed' ? { releaseRequest: serializeReleaseRequest(hunt.releaseRequest) } : {}),
   }
 }
 
@@ -940,6 +1062,13 @@ function serializeTeacherClaimedHunt(hunt: StoredClassHunt, viewerTeacherId: str
     ...(hunt.claimedAtMs ? { claimedAt: isoFromMillis(hunt.claimedAtMs) } : {}),
     ...(nickname ? { claimedTeacherCode: nickname } : {}),
     claimedByMe: Boolean(hunt.claimedByTeacherId) && hunt.claimedByTeacherId === viewerTeacherId,
+    // "Nhả lớp" is offered to the claiming tutor until 2 hours before lesson 1.
+    ...(hunt.claimedByTeacherId === viewerTeacherId && classHuntReleaseDeadlineMs(hunt.sessions) !== null
+      ? { releaseDeadline: isoFromMillis(classHuntReleaseDeadlineMs(hunt.sessions)!) }
+      : {}),
+    ...(hunt.claimedByTeacherId === viewerTeacherId && hunt.releaseRequest?.teacherId === viewerTeacherId
+      ? { releaseRequest: serializeReleaseRequest(hunt.releaseRequest) }
+      : {}),
   }
 }
 
@@ -1774,8 +1903,19 @@ export const listClassHunts = onCall({
     if (scope !== 'admin') throw error('permission-denied', 'CLASS_HUNT_SCOPE_INVALID', 'Học vụ chỉ được xem danh sách quản trị lớp săn.')
     // Do not combine status + ordering: that would add a Firestore composite
     // index, which this backend-only MVP deliberately avoids.
-    const snapshot = await db.collection(CLASS_HUNTS_COLLECTION).orderBy('createdAt', 'desc').limit(CLASS_HUNT_ADMIN_LIST_LIMIT).get()
-    const stored = snapshot.docs
+    const [snapshot, pendingReleaseSnapshot] = await Promise.all([
+      db.collection(CLASS_HUNTS_COLLECTION).orderBy('createdAt', 'desc').limit(CLASS_HUNT_ADMIN_LIST_LIMIT).get(),
+      // "Nhả lớp" requests waiting for approval must never fall off the list
+      // because the class is older than the newest 100 offers.
+      db.collection(CLASS_HUNTS_COLLECTION).where('releaseRequestStatus', '==', 'pending').limit(CLASS_HUNT_ADMIN_LIST_LIMIT).get()
+        .catch((pendingError) => {
+          logger.warn('Pending class hunt release lookup failed', { error: String(pendingError) })
+          return null
+        }),
+    ])
+    const seenIds = new Set(snapshot.docs.map((document) => document.id))
+    const extraDocs = (pendingReleaseSnapshot?.docs || []).filter((document) => !seenIds.has(document.id))
+    const stored = [...snapshot.docs, ...extraDocs]
       .map((document) => {
         try { return requireStoredHunt(document.id, document.data() || {}) } catch { return null }
       })
@@ -1998,7 +2138,7 @@ export const claimClassHunt = onCall({
     const teacherName = cleanText(teacher.teacher.name, 160) || teacherCode || 'Gia sư'
     const studentCode = cleanText((student as DocumentData).code, 80)
     const studentName = cleanText((student as DocumentData).name, 160)
-    const bookingIds = hunt.sessions.map((_, index) => `${hunt.id}_${index + 1}`)
+    const bookingIds = classHuntClaimBookingIds(hunt.id, hunt.claimRound ?? 1, hunt.sessions.length)
     const bookingRefs = bookingIds.map((bookingId) => db.collection('bookingRequests').doc(bookingId))
     const existingBookingSnapshots = await Promise.all(bookingRefs.map((bookingRef) => transaction.get(bookingRef)))
     if (existingBookingSnapshots.some((snapshot) => snapshot.exists)) {
@@ -2147,6 +2287,326 @@ export const claimClassHunt = onCall({
     outcome: 'claimed',
     status: 'claimed',
   }
+})
+
+/**
+ * "Nhả lớp" step 1 (tutor): the tutor who claimed a Class Hunting offer asks
+ * to hand it back, with a reason. NOTHING is released here: the class and its
+ * lessons stay held for this tutor until an operator approves. The request
+ * lives on the hunt document (flat `releaseRequestStatus` for one-field
+ * queries). `action: 'withdraw'` cancels a pending request.
+ */
+export const requestClassHuntRelease = onCall({
+  region: 'asia-southeast1',
+  timeoutSeconds: 30,
+  memory: '256MiB',
+  maxInstances: 5,
+}, async (request) => {
+  const uid = request.auth?.uid
+  if (!uid) throw error('unauthenticated', 'CLASS_HUNT_AUTH_REQUIRED', 'Vui lòng đăng nhập lại để nhả lớp.')
+  const huntId = safeId(request.data?.huntId, 'CLASS_HUNT_ID_INVALID', 'Mã lớp săn không hợp lệ.')
+  const action = request.data?.action === 'withdraw' ? 'withdraw' : 'request'
+  let reason: { reasonCode: ClassHuntReleaseReasonCode; note: string } | null = null
+  if (action === 'request') {
+    try {
+      reason = normalizeClassHuntReleaseReason({ reasonCode: request.data?.reasonCode, note: request.data?.note })
+    } catch (cause) {
+      if (cause instanceof ClassHuntValidationError) throw error('invalid-argument', cause.reason, cause.message)
+      throw cause
+    }
+  }
+  const huntRef = db.collection(CLASS_HUNTS_COLLECTION).doc(huntId)
+
+  const releaseRequest = await db.runTransaction(async (transaction: Transaction) => {
+    const [huntSnapshot, userSnapshot] = await Promise.all([
+      transaction.get(huntRef),
+      transaction.get(db.collection('users').doc(uid)),
+    ])
+    if (!huntSnapshot.exists) throw error('not-found', 'CLASS_HUNT_NOT_FOUND', 'Lớp này không còn tồn tại.')
+    const hunt = requireStoredHunt(huntSnapshot.id, huntSnapshot.data() || {})
+    const user = userSnapshot.data() || {}
+    const teacherId = safeId(user.teacherId, 'CLASS_HUNT_TEACHER_LINK_INVALID', 'Tài khoản gia sư chưa được liên kết đúng hồ sơ.')
+    const teacherSnapshot = await transaction.get(db.collection('teachers').doc(teacherId))
+    const teacher = teacherIdentityFromDocuments(uid, user, teacherSnapshot.data())
+    if (hunt.status !== 'claimed' || hunt.claimedByTeacherId !== teacher.teacherId) {
+      throw error('permission-denied', 'CLASS_HUNT_RELEASE_NOT_OWNER', 'Chỉ gia sư đang nhận lớp mới gửi yêu cầu nhả lớp này.')
+    }
+    const nowMs = Date.now()
+    const current = hunt.releaseRequest
+
+    if (action === 'withdraw') {
+      if (current?.status !== 'pending') return current ?? null
+      const withdrawn: StoredClassHuntReleaseRequest = { ...current, status: 'withdrawn', resolvedAtMs: nowMs, resolvedByUid: uid }
+      transaction.update(huntRef, { releaseRequest: withdrawn, releaseRequestStatus: 'withdrawn', updatedAt: FieldValue.serverTimestamp() })
+      transaction.create(db.collection('adminLogs').doc(), {
+        adminId: uid, actorUid: uid, actorRole: 'teacher', actorTeacherId: teacher.teacherId,
+        action: 'WITHDRAW_CLASS_HUNT_RELEASE_REQUEST', targetType: 'classHunt', targetId: hunt.id,
+        changes: { studentId: hunt.studentId, teacherId: teacher.teacherId },
+        createdAt: FieldValue.serverTimestamp(),
+      })
+      return withdrawn
+    }
+
+    if (current?.status === 'pending') {
+      throw error('already-exists', 'CLASS_HUNT_RELEASE_ALREADY_PENDING', 'Bạn đã gửi yêu cầu nhả lớp này, vui lòng chờ giáo vụ duyệt.')
+    }
+    const deadlineMs = classHuntReleaseDeadlineMs(hunt.sessions)
+    if (deadlineMs === null || nowMs > deadlineMs) {
+      throw error('failed-precondition', 'CLASS_HUNT_RELEASE_TOO_LATE', 'Lớp sắp học hoặc đã bắt đầu (còn dưới 2 tiếng) nên không gửi yêu cầu nhả lớp được. Vui lòng liên hệ giáo vụ.')
+    }
+    const teacherCode = cleanText(teacher.teacher.code, 80) || hunt.claimedTeacherCode || ''
+    const pending: StoredClassHuntReleaseRequest = {
+      status: 'pending',
+      teacherId: teacher.teacherId,
+      teacherCode,
+      teacherName: cleanText(teacher.teacher.name, 160) || hunt.claimedTeacherName || teacherCode || 'Gia sư',
+      reasonCode: reason!.reasonCode,
+      note: reason!.note,
+      requestedAtMs: nowMs,
+    }
+    transaction.update(huntRef, { releaseRequest: pending, releaseRequestStatus: 'pending', updatedAt: FieldValue.serverTimestamp() })
+    transaction.create(db.collection('adminLogs').doc(), {
+      adminId: uid, actorUid: uid, actorRole: 'teacher', actorTeacherId: teacher.teacherId,
+      action: 'REQUEST_CLASS_HUNT_RELEASE', targetType: 'classHunt', targetId: hunt.id,
+      changes: {
+        studentId: hunt.studentId,
+        studentCode: hunt.studentCode,
+        teacherId: teacher.teacherId,
+        teacherCode,
+        reasonCode: pending.reasonCode,
+        reasonLabel: CLASS_HUNT_RELEASE_REASON_LABELS[pending.reasonCode],
+        note: pending.note,
+      },
+      createdAt: FieldValue.serverTimestamp(),
+    })
+    return pending
+  })
+
+  return { huntId, releaseRequest: releaseRequest ? serializeReleaseRequest(releaseRequest) : null }
+})
+
+/**
+ * "Nhả lớp" step 2 (operator). Reject: nothing changes, the tutor keeps the
+ * class. Approve: every untaught lesson of this claim is released (status
+ * `released`), the student's held diamonds for those lessons are returned
+ * (hold only, `remainingMinutes` is never touched) and the offer goes back on
+ * the feed for another tutor. Refused when a lesson was already taught.
+ */
+export const resolveClassHuntRelease = onCall({
+  region: 'asia-southeast1',
+  timeoutSeconds: 60,
+  memory: '256MiB',
+  maxInstances: 5,
+}, async (request) => {
+  const actor = await requireClassHuntOperator(request.auth?.uid)
+  const huntId = safeId(request.data?.huntId, 'CLASS_HUNT_ID_INVALID', 'Mã lớp săn không hợp lệ.')
+  const decision = request.data?.decision
+  if (decision !== 'approve' && decision !== 'reject') {
+    throw error('invalid-argument', 'CLASS_HUNT_RELEASE_DECISION_INVALID', 'Thao tác không hợp lệ.')
+  }
+  const adminNote = cleanText(request.data?.adminNote, CLASS_HUNT_RELEASE_NOTE_MAX)
+  const huntRef = db.collection(CLASS_HUNTS_COLLECTION).doc(huntId)
+
+  const result = await db.runTransaction(async (transaction: Transaction) => {
+    const huntSnapshot = await transaction.get(huntRef)
+    if (!huntSnapshot.exists) throw error('not-found', 'CLASS_HUNT_NOT_FOUND', 'Không tìm thấy lớp săn.')
+    const hunt = requireStoredHunt(huntSnapshot.id, huntSnapshot.data() || {})
+    const pending = hunt.releaseRequest
+    if (pending?.status !== 'pending' || hunt.status !== 'claimed' || hunt.claimedByTeacherId !== pending.teacherId) {
+      throw error('failed-precondition', 'CLASS_HUNT_RELEASE_NOT_PENDING', 'Yêu cầu nhả lớp này đã được xử lý hoặc gia sư đã rút yêu cầu.')
+    }
+    const nowMs = Date.now()
+    const resolved: StoredClassHuntReleaseRequest = {
+      ...pending,
+      status: decision === 'approve' ? 'approved' : 'rejected',
+      resolvedAtMs: nowMs,
+      resolvedByUid: actor.uid,
+      resolvedByName: actor.displayName,
+      ...(adminNote ? { adminNote } : {}),
+    }
+
+    if (decision === 'reject') {
+      transaction.update(huntRef, { releaseRequest: resolved, releaseRequestStatus: 'rejected', updatedAt: FieldValue.serverTimestamp() })
+      transaction.create(db.collection('adminLogs').doc(), {
+        adminId: actor.uid, actorUid: actor.uid, actorRole: actor.role,
+        action: 'REJECT_CLASS_HUNT_RELEASE', targetType: 'classHunt', targetId: hunt.id,
+        changes: { teacherId: pending.teacherId, reasonCode: pending.reasonCode, note: pending.note, adminNote },
+        createdAt: FieldValue.serverTimestamp(),
+      })
+      transaction.create(db.collection('notifications').doc(), {
+        title: 'Yêu cầu nhả lớp chưa được duyệt',
+        content: `Giáo vụ chưa duyệt nhả lớp ${hunt.subjectName}. Lớp vẫn được giữ cho bạn, vui lòng dạy theo lịch.${adminNote ? ` Ghi chú: ${adminNote}` : ''}`,
+        color: 'amber',
+        iconName: 'Calendar',
+        targetType: 'teachers',
+        targetIds: [pending.teacherId],
+        senderId: 'system:class-hunt',
+        senderName: 'Hệ thống 123English',
+        createdAt: FieldValue.serverTimestamp(),
+        readBy: [],
+      })
+      return { decision, releasedBookingCount: 0, releasedPoints: 0 }
+    }
+
+    const bookingRefs = hunt.bookingIds.map((bookingId) => db.collection('bookingRequests').doc(bookingId))
+    const studentRef = db.collection('students').doc(hunt.studentId)
+    const teacherRef = db.collection('teachers').doc(pending.teacherId)
+    const [bookingSnapshots, studentSnapshot, teacherSnapshot] = await Promise.all([
+      Promise.all(bookingRefs.map((bookingRef) => transaction.get(bookingRef))),
+      transaction.get(studentRef),
+      transaction.get(teacherRef),
+    ])
+    const toRelease: Array<{ ref: typeof bookingRefs[number]; data: DocumentData; points: number }> = []
+    for (const [index, snapshot] of bookingSnapshots.entries()) {
+      if (!snapshot.exists) continue
+      const booking = snapshot.data() || {}
+      const taught = (typeof booking.lessonId === 'string' && booking.lessonId.length > 0)
+        || booking.status === 'completed'
+        || booking.status === 'approved'
+      if (taught) {
+        throw error('failed-precondition', 'CLASS_HUNT_RELEASE_ALREADY_TAUGHT', 'Lớp đã có buổi được điểm danh nên không nhả cả lớp được. Hãy xử lý từng ca ở Lịch xếp lớp hoặc từ chối yêu cầu.')
+      }
+      if (booking.status !== 'confirmed' && booking.status !== 'pending') continue
+      toRelease.push({ ref: bookingRefs[index], data: booking, points: classHuntBookingPoints(booking) })
+    }
+
+    const releaseTotal = toRelease.reduce((total, item) => total + item.points, 0)
+    let releasedPoints = 0
+    let nextHeld: number | null = null
+    if (studentSnapshot.exists) {
+      const student = studentSnapshot.data() || {}
+      const current = Number(student.reservedMinutes ?? student.heldMinutes ?? 0) || 0
+      releasedPoints = Math.max(0, Math.min(current, releaseTotal))
+      nextHeld = current - releasedPoints
+      const revision = Number(student.bookingScheduleRevision || 0)
+      transaction.update(studentRef, {
+        reservedMinutes: nextHeld,
+        heldMinutes: nextHeld,
+        bookingScheduleRevision: Number.isSafeInteger(revision) ? revision + 1 : 1,
+        bookingScheduleUpdatedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      })
+    }
+    for (const item of toRelease) {
+      transaction.update(item.ref, {
+        status: 'released',
+        releasedAt: FieldValue.serverTimestamp(),
+        releasedBy: actor.uid,
+        releaseReason: 'teacher_class_hunt_release',
+        classHuntReleaseReasonCode: pending.reasonCode,
+        classHuntReleaseNote: pending.note,
+        ...(nextHeld !== null ? { heldMinutesAfterRelease: nextHeld } : {}),
+        // A pending single-lesson cancellation request no longer has anything to approve.
+        ...(item.data.teacherCancellationStatus === 'pending' ? {
+          teacherCancellationStatus: 'closed',
+          teacherCancellationResolvedAt: FieldValue.serverTimestamp(),
+          teacherCancellationResolvedBy: actor.uid,
+          teacherCancellationAdminNote: 'Tự đóng: giáo vụ đã duyệt nhả cả lớp.',
+        } : {}),
+      })
+    }
+    if (teacherSnapshot.exists) {
+      const teacherRevision = Number(teacherSnapshot.data()?.bookingScheduleRevision || 0)
+      transaction.update(teacherRef, {
+        bookingScheduleRevision: Number.isSafeInteger(teacherRevision) ? teacherRevision + 1 : 1,
+        bookingScheduleUpdatedAt: FieldValue.serverTimestamp(),
+      })
+    }
+
+    const lastRelease: StoredClassHuntRelease = {
+      teacherId: pending.teacherId,
+      teacherCode: pending.teacherCode,
+      teacherName: pending.teacherName,
+      reasonCode: pending.reasonCode,
+      note: pending.note,
+      releasedAtMs: nowMs,
+      releasedBookingCount: toRelease.length,
+      releasedPoints,
+    }
+    // Back on the feed for one more default window; the feed hides it on its
+    // own once the first lesson has started (then use "Đăng lại").
+    const expiresAtMs = Math.max(hunt.expiresAtMs, nowMs + CLASS_HUNT_DEFAULT_TTL_MINUTES * 60_000)
+    transaction.update(huntRef, {
+      status: 'open',
+      bookingIds: [],
+      claimRound: (hunt.claimRound ?? 1) + 1,
+      releaseCount: (hunt.releaseCount || 0) + 1,
+      lastRelease,
+      releaseHistory: FieldValue.arrayUnion({
+        ...resolved,
+        claimRound: hunt.claimRound ?? 1,
+        bookingIds: hunt.bookingIds,
+        releasedBookingCount: toRelease.length,
+        releasedPoints,
+      }),
+      releaseRequest: FieldValue.delete(),
+      releaseRequestStatus: FieldValue.delete(),
+      expiresAt: serverTimestampMillis(expiresAtMs),
+      expiresAtMs,
+      claimedByTeacherId: FieldValue.delete(),
+      claimedByUid: FieldValue.delete(),
+      claimedTeacherName: FieldValue.delete(),
+      claimedTeacherCode: FieldValue.delete(),
+      claimedAt: FieldValue.delete(),
+      claimedAtMs: FieldValue.delete(),
+      claimClientRequestId: FieldValue.delete(),
+      pointsPerLesson: FieldValue.delete(),
+      totalHeldPoints: FieldValue.delete(),
+      heldMinutesAfterClaim: FieldValue.delete(),
+      updatedAt: FieldValue.serverTimestamp(),
+    })
+    transaction.create(db.collection('adminLogs').doc(), {
+      adminId: actor.uid, actorUid: actor.uid, actorRole: actor.role,
+      action: 'APPROVE_CLASS_HUNT_RELEASE', targetType: 'classHunt', targetId: hunt.id,
+      changes: {
+        studentId: hunt.studentId,
+        studentCode: hunt.studentCode,
+        teacherId: pending.teacherId,
+        teacherCode: pending.teacherCode,
+        reasonCode: pending.reasonCode,
+        reasonLabel: CLASS_HUNT_RELEASE_REASON_LABELS[pending.reasonCode],
+        note: pending.note,
+        adminNote,
+        claimRound: hunt.claimRound ?? 1,
+        releasedBookingIds: toRelease.map((item) => item.ref.id),
+        requestedReleasePoints: releaseTotal,
+        releasedPoints,
+        ...(nextHeld !== null ? { heldMinutesAfter: nextHeld } : {}),
+        reopenedExpiresAtMs: expiresAtMs,
+      },
+      createdAt: FieldValue.serverTimestamp(),
+    })
+    transaction.create(db.collection('notifications').doc(), {
+      title: 'Đã duyệt nhả lớp',
+      content: `Giáo vụ đã duyệt nhả lớp ${hunt.subjectName}. Các buổi của lớp này đã được gỡ khỏi lịch dạy của bạn.`,
+      color: 'emerald',
+      iconName: 'Calendar',
+      targetType: 'teachers',
+      targetIds: [pending.teacherId],
+      senderId: 'system:class-hunt',
+      senderName: 'Hệ thống 123English',
+      createdAt: FieldValue.serverTimestamp(),
+      readBy: [],
+    })
+    // Same generic broadcast as publishing: no student or schedule details.
+    transaction.create(db.collection('notifications').doc(), {
+      title: 'Có lớp mới đang chờ nhận',
+      content: 'Có yêu cầu Class Hunting mới trên hệ thống. Vào mục CLASS HUNTING để xem môn học, lịch và nhận lớp nếu phù hợp với bạn.',
+      color: 'sky',
+      iconName: 'Calendar',
+      kind: 'class_hunt_available',
+      targetType: 'teachers',
+      targetIds: [],
+      senderId: 'system:class-hunt',
+      senderName: 'Hệ thống 123English',
+      createdAt: FieldValue.serverTimestamp(),
+      readBy: [],
+    })
+    return { decision, releasedBookingCount: toRelease.length, releasedPoints }
+  })
+
+  logger.info('Class hunt release resolved', { huntId, actorUid: actor.uid, ...result })
+  return { huntId, ...result }
 })
 
 /* ------------------------------------------------------------------------ */
