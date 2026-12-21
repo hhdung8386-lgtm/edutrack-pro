@@ -50,6 +50,17 @@ export interface StudentSubject {
   focusSkills?: string[]
 }
 
+/** Một đợt cộng phút gọi (Free Talk) do admin ghi nhận; quỹ tách riêng khỏi kim cương/khóa học. */
+export interface FreeTalkBatch {
+  id: string
+  minutes: number
+  content: string
+  /** dd/mm/yyyy */
+  date: string
+  note?: string
+  addedBy?: string
+}
+
 export interface Student {
   id: string
   code: string
@@ -82,6 +93,11 @@ export interface Student {
   remainingMinutes?: number
   reservedMinutes?: number
   heldMinutes?: number
+  /** Quỹ phút gọi Free Talk (Meet123 / Top Teacher). Phút đã dùng thật tính từ cuộc gọi đã nhận máy. */
+  freetalkTotalMinutes?: number
+  freetalkUsedMinutes?: number
+  freetalkRemainingMinutes?: number
+  freetalkBatches?: FreeTalkBatch[]
   /** Buổi học viên tự huỷ đang chờ đặt lại. Còn giá trị = học viên chưa được huỷ buổi tiếp theo. */
   pendingRebookBookingId?: string
   /** Số kim cương đang bị giữ cho nghĩa vụ đặt lại (dùng lại khi đặt buổi mới, không trừ thêm). */

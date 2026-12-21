@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import {
   AlertTriangle,
@@ -42,6 +42,8 @@ interface StudentCourseOverviewProps {
   onDeleteEntry: (subjectId: string, batchId: string) => void
   onEditSubject: (subjectId: string) => void
   onDeleteSubject: (subjectId: string) => Promise<void>
+  /** Khối hiển thị ngay trên mục Buổi tặng (VD: Phút gọi Free Talk). */
+  beforeGifts?: ReactNode
 }
 
 interface CoursePaymentRow {
@@ -361,6 +363,7 @@ export function StudentCourseOverview({
   onDeleteEntry,
   onEditSubject,
   onDeleteSubject,
+  beforeGifts,
 }: StudentCourseOverviewProps) {
   const [detailSubjectId, setDetailSubjectId] = useState<string | null>(null)
 
@@ -431,6 +434,8 @@ export function StudentCourseOverview({
         </div>
         <Button variant="outline" onClick={onAddSubject} className="border-indigo-200 bg-white text-indigo-700 hover:border-indigo-300 hover:bg-indigo-50"><Plus className="h-4 w-4" />Thêm khóa học</Button>
       </div>
+
+      {beforeGifts}
 
       <section className="overflow-hidden rounded-2xl border border-violet-100 bg-white shadow-[0_20px_55px_-44px_rgba(76,29,149,0.55)]">
         <div className="flex items-center gap-3 border-b border-violet-100 bg-violet-50/60 px-4 py-3.5 sm:px-5">

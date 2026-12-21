@@ -15,8 +15,9 @@ import { EditCourseEntryModal } from '@/components/students/EditCourseEntryModal
 import { DeleteCourseEntryDialog } from '@/components/students/DeleteCourseEntryDialog'
 import { SubjectPackageModal } from '@/components/students/SubjectPackageModal'
 import { StudentCourseOverview } from '@/components/students/StudentCourseOverview'
+import { AddCallMinutesModal, CallMinutesBadge, StudentCallMinutesPanel, useCallMinutesSummary } from '@/components/students/StudentCallMinutes'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
-import { ArrowLeft, BookOpen, Copy, ExternalLink, AlertTriangle, RefreshCw, Undo2, RotateCcw, Calculator, Edit, Trash2, Plus, ChevronDown, Calendar, Star, CheckSquare, Gift } from 'lucide-react'
+import { ArrowLeft, BookOpen, Copy, ExternalLink, AlertTriangle, RefreshCw, Undo2, RotateCcw, Calculator, Edit, Trash2, Plus, ChevronDown, Calendar, Star, CheckSquare, Gift, PhoneCall } from 'lucide-react'
 import { toast } from '@/stores/toastStore'
 import { useAuthStore } from '@/stores/authStore'
 import { formatMoney, formatPricePerMinute, getSessionLevel, SESSION_LEVEL_TEXT_CLASS } from '@/lib/constants'
@@ -144,6 +145,8 @@ export function StudentDetailPage() {
   // State variables for subject package management
   const [editingSubjectId, setEditingSubjectId] = useState<string | undefined>(undefined)
   const [showSubjectPkg, setShowSubjectPkg] = useState(false)
+  const [showAddCallMinutes, setShowAddCallMinutes] = useState(false)
+  const callMinutes = useCallMinutesSummary(student && !isGroupClass(student) ? student : null)
   const [expandedSubjectId, setExpandedSubjectId] = useState<string | null>(null)
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string>('all')
   const [changingSubjectLessonId, setChangingSubjectLessonId] = useState<string | null>(null)
@@ -1683,6 +1686,7 @@ export function StudentDetailPage() {
                   <span>{rewardStarBalance.toLocaleString('vi-VN')} sao hiện có</span>
                 </div>
               )}
+              {!groupClass && <CallMinutesBadge summary={callMinutes} />}
             </div>
           </div>
           <div className="flex gap-2 flex-wrap">
@@ -1699,6 +1703,11 @@ export function StudentDetailPage() {
             <Button size="sm" variant="primary" onClick={() => setAddSessionsContext({ mode: 'gift' })}>
               <Gift className="h-4 w-4" />Thêm buổi tặng
             </Button>
+            {!groupClass && (
+              <Button size="sm" variant="outline" onClick={() => setShowAddCallMinutes(true)} className="border-emerald-200 text-emerald-700 hover:bg-emerald-50">
+                <PhoneCall className="h-4 w-4" />Thêm phút gọi
+              </Button>
+            )}
             {student.status === 'reserved' ? (
               <Button
                 size="sm"
@@ -1856,6 +1865,9 @@ export function StudentDetailPage() {
           onAddGift={(subjectId) => setAddSessionsContext({ mode: 'gift', subjectId })}
           onEditEntry={(subjectId, batchId) => setEditCourseEntryContext({ subjectId, batchId })}
           onDeleteEntry={(subjectId, batchId) => setDeleteCourseEntryContext({ subjectId, batchId })}
+          beforeGifts={groupClass ? undefined : (
+            <StudentCallMinutesPanel student={student} summary={callMinutes} onAdd={() => setShowAddCallMinutes(true)} />
+          )}
           onEditSubject={(subjectId) => {
             setEditingSubjectId(subjectId)
             setShowSubjectPkg(true)
@@ -2457,6 +2469,10 @@ export function StudentDetailPage() {
       </Card>
 
       {showEdit && <StudentFormModal student={reconciledStudent} onClose={() => setShowEdit(false)} />}
+      {showAddCallMinutes && !groupClass && (
+        <AddCallMinutesModal student={student} summary={callMinutes} onClose={() => setShowAddCallMinutes(false)} />
+      )}
+
       {addSessionsContext && (
         <AddSessionsModal
           student={reconciledStudent}
