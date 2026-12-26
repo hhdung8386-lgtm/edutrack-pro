@@ -17,6 +17,8 @@ const translations: Record<string, Record<Lang, string>> = {
   // TeacherLayout
   'nav.attendance': { vi: 'Điểm danh', en: 'Attendance' },
   'nav.makeup_attendance': { vi: 'Điểm danh bù', en: 'Make-up attendance' },
+  'nav.freetalk': { vi: 'FreeTalk', en: 'FreeTalk' },
+  'nav.freetalk_history': { vi: 'Lịch sử cuộc gọi', en: 'Call history' },
   'nav.ranking': { vi: 'Xếp hạng gia sư', en: 'Teacher ranking' },
   'nav.history': { vi: 'Lịch sử', en: 'History' },
   'nav.booking_requests': { vi: 'Yêu cầu lớp từ học viên', en: 'Class requests from students' },

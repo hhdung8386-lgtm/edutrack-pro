@@ -1,7 +1,7 @@
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { Suspense, useEffect, useState } from 'react'
 import { missingTeacherFields, REQUIRED_TEACHER_FIELDS } from '@/lib/teacherProfile'
-import { PenLine, History, User, LogOut, FileText, Globe, CalendarClock, ClipboardCheck, CalendarRange, CircleAlert, ArrowRight, CheckCircle2, Megaphone, Copy, X, ExternalLink, LockKeyhole, Target, Trophy, PanelLeftClose, PanelLeft, LayoutGrid } from 'lucide-react'
+import { PenLine, History, User, LogOut, FileText, Globe, CalendarClock, ClipboardCheck, CalendarRange, CircleAlert, ArrowRight, CheckCircle2, Megaphone, Copy, X, ExternalLink, LockKeyhole, Target, Trophy, PanelLeftClose, PanelLeft, LayoutGrid, Phone, PhoneCall } from 'lucide-react'
 import { doc, collection, query, where, onSnapshot, Timestamp } from 'firebase/firestore'
 import { BookingRequest } from '@/types'
 import { signOut } from '@/lib/auth'
@@ -19,6 +19,11 @@ import { Button } from '@/components/ui/Button'
 import { useTeacherAttendanceAccess } from '@/hooks/useTeacherAttendanceFeature'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 import { selectTeacherMobilePrimaryItems } from '@/components/layout/teacherNavigation'
+import { FreeTalkContext } from '@/features/freetalk/FreeTalkContext'
+import { ActiveCallBar, IncomingCallDialog } from '@/features/freetalk/FreeTalkCallLayer'
+import { FreeTalkToggle } from '@/features/freetalk/FreeTalkToggle'
+import { saveFreeTalkPresence } from '@/features/freetalk/freeTalkApi'
+import { useFreeTalk } from '@/features/freetalk/useFreeTalk'
 
 type TeacherNavItem = {
   to: string
@@ -32,6 +37,8 @@ type TeacherNavItem = {
 type TeacherNavGroup = {
   title: { vi: string; en: string }
   items: TeacherNavItem[]
+  /** Nhóm FreeTalk có thêm công tắc online/offline phía trên các mục. */
+  withFreeTalkToggle?: boolean
 }
 
 export function TeacherLayout() {
@@ -54,12 +61,21 @@ export function TeacherLayout() {
   const isMobileMenuOpen = mobileMenuPath === location.pathname
   const setIsMobileMenuOpen = (open: boolean) => setMobileMenuPath(open ? location.pathname : null)
   const { enabled: teacherAttendanceEnabled, loading: loadingAttendanceFeature } = useTeacherAttendanceAccess(teacherId)
+  const freeTalk = useFreeTalk(teacherId)
   
   // Real-time clock and timezone states
   const [timezoneOffset, setTimezoneOffset] = useState<number>(7)
   const [currentTime, setCurrentTime] = useState<Date>(new Date())
 
   const navGroups: TeacherNavGroup[] = [
+    {
+      title: { vi: 'FreeTalk', en: 'FreeTalk' },
+      withFreeTalkToggle: true,
+      items: [
+        { to: '/teacher/freetalk', icon: Phone, labelKey: 'nav.freetalk', shortLabel: { vi: 'FreeTalk', en: 'FreeTalk' } },
+        { to: '/teacher/freetalk-history', icon: PhoneCall, labelKey: 'nav.freetalk_history', shortLabel: { vi: 'Cuộc gọi', en: 'Calls' } },
+      ],
+    },
     {
       title: { vi: 'Xếp hạng gia sư', en: 'Teacher ranking' },
       items: [
@@ -108,6 +124,13 @@ export function TeacherLayout() {
   const handleSignOut = async () => {
     if (teacherId) {
       sessionStorage.removeItem(`teacher-profile-completion-notice:${teacherId}`)
+    }
+    if (freeTalk.presence.source === 'desk' && freeTalk.presence.state === 'online') {
+      // Đăng xuất thì không nhận cuộc gọi nữa; mạng chậm cũng không giữ gia sư lại quá 1,5 giây.
+      await Promise.race([
+        saveFreeTalkPresence('offline').catch(() => undefined),
+        new Promise((resolve) => window.setTimeout(resolve, 1_500)),
+      ])
     }
     await signOut()
     toast.success(t('nav.signed_out'))
@@ -269,6 +292,7 @@ export function TeacherLayout() {
     || location.pathname.startsWith('/teacher/contract')
 
   return (
+    <FreeTalkContext.Provider value={freeTalk}>
     <div className="min-h-screen bg-white">
       {/* Desktop sidebar */}
       <aside className={`hidden lg:flex fixed inset-y-0 left-0 z-30 flex-col border-r border-brand-900/15 bg-gradient-to-b from-brand-300 via-brand-400 to-brand-500 shadow-[6px_0_18px_-12px_rgba(180,120,0,0.55)] transition-[width] duration-200 ${isSidebarCollapsed ? 'w-20' : 'w-64'}`}>
@@ -300,8 +324,9 @@ export function TeacherLayout() {
 
           <nav className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-4">
             {navGroups.map((group) => (
-              <section key={group.title.vi}>
+              <section key={group.title.vi} className={group.withFreeTalkToggle ? 'border-b border-brand-900/15 pb-3' : undefined}>
                 {!isSidebarCollapsed && <p className="mb-1 px-2 text-[10px] font-black uppercase tracking-[0.16em] text-brand-900/50">{group.title[lang]}</p>}
+                {group.withFreeTalkToggle && <div className="mb-1.5"><FreeTalkToggle collapsed={isSidebarCollapsed} /></div>}
                 <div className="space-y-1">
                   {group.items.map((item) => (
                     <NavLink
@@ -393,6 +418,7 @@ export function TeacherLayout() {
         <div className="pt-[84px] pb-20 px-4 py-6 sm:px-6 lg:pb-6 lg:pt-6">
           {/* Class Hunting shows its own feature announcement in this spot. */}
           {location.pathname !== '/teacher/class-hunting' && <ZaloUrgentNotice lang={lang} />}
+          <ActiveCallBar />
           {profileMissingCount !== null && profileMissingCount > 0 && (
             <div className="mx-auto mb-4 max-w-4xl rounded-2xl border-2 border-rose-300 bg-rose-50 px-4 py-3 text-rose-950 shadow-sm">
               <p className="text-sm font-bold">
@@ -470,6 +496,7 @@ export function TeacherLayout() {
               {navGroups.map((group) => (
                 <section key={group.title.vi}>
                   <p className="mb-1.5 px-1 text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">{group.title[lang === 'vi' ? 'vi' : 'en']}</p>
+                  {group.withFreeTalkToggle && <div className="mb-1.5"><FreeTalkToggle /></div>}
                   <div className="grid gap-1.5">
                     {group.items.map((item) => (
                       <NavLink
@@ -606,7 +633,9 @@ export function TeacherLayout() {
           </div>
         </div>
       </Modal>
+      <IncomingCallDialog />
     </div>
+    </FreeTalkContext.Provider>
   )
 }
 

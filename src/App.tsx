@@ -58,6 +58,8 @@ const TeacherClassHuntingPage = lazy(() => import('@/pages/teacher/ClassHuntingP
 const ProfilePage = lazy(() => import('@/pages/teacher/ProfilePage').then(m => ({ default: m.ProfilePage })))
 const TeacherEvaluationsPage = lazy(() => import('@/pages/teacher/TeacherEvaluationsPage'))
 const TeacherAvailabilityEditPage = lazy(() => import('@/pages/teacher/AvailabilityPage').then(m => ({ default: m.AvailabilityPage })))
+const FreeTalkPage = lazy(() => import('@/pages/teacher/FreeTalkPage').then(m => ({ default: m.FreeTalkPage })))
+const FreeTalkHistoryPage = lazy(() => import('@/pages/teacher/FreeTalkHistoryPage').then(m => ({ default: m.FreeTalkHistoryPage })))
 const TeacherRankingPage = lazy(() => import('@/pages/teacher/TeacherRankingPage').then(m => ({ default: m.TeacherRankingPage })))
 
 // Lazy loaded Parent Pages
@@ -224,6 +226,8 @@ function App() {
           >
             <Route path="attendance" element={<TeacherAttendanceGate><AttendancePage /></TeacherAttendanceGate>} />
             <Route path="ranking" element={<TeacherRankingPage />} />
+            <Route path="freetalk" element={<FreeTalkPage />} />
+            <Route path="freetalk-history" element={<FreeTalkHistoryPage />} />
             <Route path="history" element={<LessonHistoryPage />} />
             <Route path="schedules" element={<TeacherSchedulesPage />} />
             <Route path="booking-requests" element={<TeacherBookingRequestsPage />} />
