@@ -595,8 +595,9 @@ export function TeacherContractPage() {
       
       toast.success(L('Xác nhận điều khoản thành công!', 'Terms accepted successfully!'))
       // Reset form not needed since hasAgreedBefore will hide the UI
-    } catch (e: any) {
-      toast.error(L('Có lỗi xảy ra: ', 'Something went wrong: ') + e.message)
+    } catch (e) {
+      console.error('Accept terms failed:', e)
+      toast.error(L('Chưa lưu được xác nhận. Vui lòng thử lại hoặc liên hệ giáo vụ.', 'Your acceptance was not saved. Please try again or contact the academic office.'))
     } finally {
       setSubmitting(false)
     }

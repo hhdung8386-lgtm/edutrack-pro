@@ -68,7 +68,9 @@ import {
   type ClassHuntSession,
   type ClassHuntSessionSelectionMode,
   type ClassHuntStatus,
+  classHuntStudentConflictMessage,
   type ClassHuntStudentAudience,
+  type ClassHuntStudentConflict,
   type ClassHuntSubjectRate,
   type ClassHuntStudentLike,
   type ClassHuntTeacherLike,
@@ -718,8 +720,31 @@ function deduplicateBookings(...groups: ClassHuntBookingLike[][]): ClassHuntBook
 function assertNoStudentScheduleConflict(studentId: string, sessions: ClassHuntSession[], bookings: ClassHuntBookingLike[]): void {
   const conflicts = findClassHuntBookingConflicts({ teacherId: '__unassigned__', studentId, sessions, bookings })
   if (conflicts.length > 0) {
-    throw error('failed-precondition', 'CLASS_HUNT_STUDENT_CONFLICT', 'Học viên đã có lịch trùng một hoặc nhiều buổi được chọn.')
+    const details = studentConflictDetails(conflicts, bookings)
+    throw error('failed-precondition', 'CLASS_HUNT_STUDENT_CONFLICT', classHuntStudentConflictMessage(details), {
+      conflicts: details, // at most one per planned session, so the operator sees every clash
+    })
   }
+}
+
+/** Operator view: which planned sessions clash, and with which course of this same student. */
+function studentConflictDetails(conflicts: ClassHuntConflict[], bookings: ClassHuntBookingLike[]): ClassHuntStudentConflict[] {
+  const bookingById = new Map(bookings.map((booking) => [booking.id, booking]))
+  const bySession = new Map<string, ClassHuntStudentConflict>()
+  conflicts.forEach((conflict) => {
+    const key = `${conflict.session.dateISO}|${conflict.session.requestedStart}`
+    if (bySession.has(key)) return
+    const booking = bookingById.get(conflict.bookingId) as DocumentData | undefined
+    bySession.set(key, {
+      date: conflict.session.dateISO,
+      start: conflict.session.requestedStart,
+      end: conflict.session.requestedEnd,
+      subjectName: cleanText(booking?.subjectName, 160),
+    })
+  })
+  return [...bySession.values()].sort((left, right) => (
+    left.date.localeCompare(right.date) || left.start.localeCompare(right.start)
+  ))
 }
 
 /** Session times shown to the tutor in the failure popup (never another student's identity). */

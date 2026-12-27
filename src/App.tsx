@@ -1,6 +1,8 @@
 import { Suspense, useEffect, lazy } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AppUpdateBanner } from '@/components/shared/AppUpdateBanner'
+import { AppErrorBoundary } from '@/components/shared/AppErrorBoundary'
+import { ToastContainer } from '@/components/ui/Toast'
 import { useAuthStore } from '@/stores/authStore'
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner'
 
@@ -124,6 +126,8 @@ function App() {
   return (
     <BrowserRouter>
       {signedIn && <AppUpdateBanner />}
+      <ToastContainer />
+      <AppErrorBoundary>
       <Suspense fallback={<LoadingSpinner />}>
         <Routes>
           {/* Public Routes */}
@@ -243,6 +247,7 @@ function App() {
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </Suspense>
+      </AppErrorBoundary>
     </BrowserRouter>
   )
 }

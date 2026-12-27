@@ -281,7 +281,8 @@ export interface ClassHuntPreview {
 export interface ClassHuntErrorDetails {
   reason: string
   message: string
-  conflicts: Array<{ date: string; start: string; end: string }>
+  /** subjectName: only sent to operators, for clashes with the student's own courses. */
+  conflicts: Array<{ date: string; start: string; end: string; subjectName?: string }>
   requiredPoints?: number
   availablePoints?: number
 }
@@ -845,7 +846,7 @@ export function classHuntErrorDetails(error: unknown): ClassHuntErrorDetails {
   const conflicts = asArray(details.conflicts)
     .map(asRecord)
     .filter((conflict) => typeof conflict.date === 'string' && typeof conflict.start === 'string')
-    .map((conflict) => ({ date: String(conflict.date), start: String(conflict.start), end: String(conflict.end || '') }))
+    .map((conflict) => ({ date: String(conflict.date), start: String(conflict.start), end: String(conflict.end || ''), ...(text(conflict.subjectName) ? { subjectName: text(conflict.subjectName) } : {}) }))
   return {
     reason: classHuntErrorReason(error),
     message: typeof data.message === 'string' ? data.message : '',

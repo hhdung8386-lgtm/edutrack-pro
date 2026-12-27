@@ -1323,6 +1323,19 @@ export function findClassHuntBookingConflicts(input: {
   return conflicts
 }
 
+export type ClassHuntStudentConflict = { date: string; start: string; end: string; subjectName: string }
+
+/** Says exactly which sessions clash so the operator knows which slot to change. */
+export function classHuntStudentConflictMessage(conflicts: ClassHuntStudentConflict[]): string {
+  if (conflicts.length === 0) return 'Học viên đã có lịch trùng một hoặc nhiều buổi được chọn.'
+  const shown = conflicts.slice(0, 3).map((conflict) => {
+    const [year, month, day] = conflict.date.split('-')
+    return `${conflict.start} ngày ${day}/${month}/${year}${conflict.subjectName ? ` (gói ${conflict.subjectName})` : ''}`
+  })
+  const more = conflicts.length > shown.length ? ` và ${conflicts.length - shown.length} buổi khác` : ''
+  return `Học viên đã có lịch trùng ${conflicts.length} buổi: ${shown.join('; ')}${more}. Hãy đổi slot hoặc ngày bắt đầu rồi đăng lại.`
+}
+
 /** Only these statuses can ever produce a conflict (see isActiveClassHuntBooking). */
 export const CLASS_HUNT_ACTIVE_BOOKING_STATUSES = ['pending', 'confirmed'] as const
 

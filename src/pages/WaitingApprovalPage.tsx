@@ -14,7 +14,7 @@ export function WaitingApprovalPage() {
 
   const handleSignOut = async () => {
     await signOut()
-    toast.success(t('waiting.logout') + ' ' + t('waiting.title').replace('! 🎉', '')) // Quick translation fix for toast
+    toast.success(t('nav.signed_out'))
     navigate('/login')
   }
 

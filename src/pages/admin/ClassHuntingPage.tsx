@@ -45,6 +45,7 @@ import {
   updateClassHunt,
   classHuntAffordableSessions,
   classHuntPromoPointsPer25Minutes,
+  classHuntErrorDetails,
   classHuntErrorReason,
   listAdminClassHunts,
   resolveClassHuntRelease,
@@ -375,6 +376,8 @@ function ClassFormatPicker({
 
 const FIELD ='min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:ring-4 focus:ring-blue-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400'
 
+type PublishRejection = { draftKey: string; message: string; conflicts: ReturnType<typeof classHuntErrorDetails>['conflicts'] }
+
 export function ClassHuntingPage() {
   const role = useAuthStore((state) => state.role)
   // Pay figures are admin-only; any operator may publish (no class rate).
@@ -426,6 +429,9 @@ export function ClassHuntingPage() {
   const [editClassFormat, setEditClassFormat] = useState<ClassHuntTeachingFormat>('online')
   const [editClassAddress, setEditClassAddress] = useState('')
   const [savingEdit, setSavingEdit] = useState(false)
+
+  // Lý do máy chủ từ chối, giữ nguyên trên màn hình cho tới khi thông tin đăng được sửa.
+  const [rejection, setRejection] = useState<PublishRejection | null>(null)
 
   const lookupRequestRef = useRef(0)
   const publishRequestIdsRef = useRef<Record<string, string>>({})
@@ -642,6 +648,13 @@ export function ClassHuntingPage() {
     return reason.startsWith('CLASS_HUNT_') && message ? message : fallback
   }
 
+  const reject = (draft: ClassHuntDraftInput, message: string, error?: unknown) => {
+    toast.error(message)
+    setRejection({ draftKey: JSON.stringify(draft), message, conflicts: error ? classHuntErrorDetails(error).conflicts : [] })
+  }
+  const visibleRejection = rejection && rejection.draftKey === JSON.stringify(buildDraft()) ? rejection : null
+  const conflictBySession = new Map((visibleRejection?.conflicts || []).map((conflict) => [`${conflict.date}|${conflict.start}`, conflict]))
+
   const handleCheck = async () => {
     const draft = buildDraft()
     if (issues.length > 0 || !draft) {
@@ -649,17 +662,18 @@ export function ClassHuntingPage() {
       return
     }
     setChecking(true)
+    setRejection(null)
     try {
       // The server rebuilds the plan and re-checks funds and the student's calendar.
       const preview = await previewClassHunt(draft)
       if ((preview.matchingTeacherCount ?? 0) <= 0) {
-        toast.error(preview.warnings?.[0] || 'Không có gia sư nào phù hợp yêu cầu đã chọn.')
+        reject(draft, preview.warnings?.[0] || 'Không có gia sư nào phù hợp yêu cầu đã chọn.')
         return
       }
       setConfirm({ draft, preview })
     } catch (error) {
       console.error('Class hunt preview failed:', error)
-      toast.error(serverMessage(error, 'Chưa kiểm tra được lịch lớp. Dữ liệu chưa được tạo.'))
+      reject(draft, serverMessage(error, 'Chưa kiểm tra được lịch lớp. Dữ liệu chưa được tạo.'), error)
     } finally {
       setChecking(false)
     }
@@ -686,7 +700,7 @@ export function ClassHuntingPage() {
       await Promise.all([loadHunts(), selectedStudent ? selectStudent(selectedStudent) : Promise.resolve()])
     } catch (error) {
       console.error('Publish class hunt failed:', error)
-      toast.error(serverMessage(error, 'Chưa đăng được CLASS HUNTING. Dữ liệu chưa bị trừ.'))
+      reject(confirm.draft, serverMessage(error, 'Chưa đăng được CLASS HUNTING. Dữ liệu chưa bị trừ.'), error)
     } finally {
       setPublishing(false)
     }
@@ -1147,13 +1161,16 @@ export function ClassHuntingPage() {
                 <p className="px-3 py-6 text-center text-xs text-slate-500">Chọn slot học để xem lịch dự kiến.</p>
               ) : (
                 <ol className="max-h-64 divide-y divide-slate-100 overflow-y-auto text-xs">
-                  {plan.map((session) => (
-                    <li key={`${session.date}-${session.start}`} className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-2 px-3 py-2">
-                      <span className="font-semibold text-slate-700">{CLASS_HUNT_DAY_LABELS[session.weekday]}</span>
-                      <span className="tabular-nums text-slate-600">{formatDate(session.date)} · {session.start}</span>
-                      <span className="text-slate-500">{session.minutes} phút</span>
-                    </li>
-                  ))}
+                  {plan.map((session) => {
+                    const clash = conflictBySession.has(`${session.date}|${session.start}`)
+                    return (
+                      <li key={`${session.date}-${session.start}`} className={`grid grid-cols-[4.5rem_1fr_auto] items-center gap-2 px-3 py-2 ${clash ? 'bg-rose-50' : ''}`}>
+                        <span className={`font-semibold ${clash ? 'text-rose-700' : 'text-slate-700'}`}>{CLASS_HUNT_DAY_LABELS[session.weekday]}</span>
+                        <span className={`tabular-nums ${clash ? 'font-bold text-rose-700' : 'text-slate-600'}`}>{formatDate(session.date)} · {session.start}</span>
+                        <span className={clash ? 'font-bold text-rose-700' : 'text-slate-500'}>{clash ? 'Trùng lịch' : `${session.minutes} phút`}</span>
+                      </li>
+                    )
+                  })}
                 </ol>
               )}
             </div>
@@ -1176,6 +1193,26 @@ export function ClassHuntingPage() {
                   <li key={issue} className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />{issue}</li>
                 ))}
               </ul>
+            )}
+            {visibleRejection && (
+              <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2.5 text-xs leading-5 text-rose-900">
+                <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <div className="min-w-0">
+                  <p className="text-sm font-extrabold">Chưa đăng được lớp</p>
+                  {visibleRejection.conflicts.length > 0 ? (
+                    <>
+                      <p className="mt-0.5">Học viên đã có lịch vào {visibleRejection.conflicts.length} buổi sau. Hãy đổi slot hoặc ngày bắt đầu rồi đăng lại.</p>
+                      <ul className="mt-1.5 max-h-40 list-disc space-y-0.5 overflow-y-auto pl-4 font-semibold">
+                        {visibleRejection.conflicts.map((conflict) => (
+                          <li key={`${conflict.date}-${conflict.start}`} className="break-words">
+                            {formatDate(conflict.date)} · {conflict.start}{conflict.subjectName ? ` (gói ${conflict.subjectName})` : ''}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : <p className="mt-0.5 break-words">{visibleRejection.message}</p>}
+                </div>
+              </div>
             )}
             <Button fullWidth size="lg" type="button" onClick={() => void handleCheck()} loading={checking} disabled={issues.length > 0 || plan.length === 0} className="uppercase tracking-wide">
               <Send className="h-4 w-4" />

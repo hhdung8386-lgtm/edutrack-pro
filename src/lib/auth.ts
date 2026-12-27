@@ -12,6 +12,7 @@ import {
 import { auth, db, secondaryAuth } from './firebase'
 import { clearNativeClassReminders } from './nativeApp'
 import { selectTeacherLoginIdentity } from './teacherLoginIdentity'
+import { muteErrorToasts } from '@/stores/toastStore'
 
 const TEACHER_FIXED_PASSWORD = '1234560'
 
@@ -479,5 +480,6 @@ export async function resetTeacherPassword(teacherId: string) {
 
 export async function signOut() {
   clearNativeClassReminders()
+  muteErrorToasts(5_000)
   await firebaseSignOut(auth)
 }

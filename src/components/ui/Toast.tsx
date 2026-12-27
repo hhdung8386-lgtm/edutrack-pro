@@ -1,4 +1,3 @@
-import { useEffect } from 'react'
 import { X, CheckCircle, AlertCircle, AlertTriangle, Info } from 'lucide-react'
 import { useToastStore } from '@/stores/toastStore'
 
@@ -6,7 +5,7 @@ export function ToastContainer() {
   const { toasts, removeToast } = useToastStore()
 
   return (
-    <div className="fixed top-4 right-4 sm:right-4 left-4 sm:left-auto z-[100] flex flex-col gap-2 pointer-events-none">
+    <div className="fixed top-4 right-4 sm:right-4 left-4 sm:left-auto z-[1100] flex flex-col gap-2 pointer-events-none">
       {toasts.map((toast) => (
         <ToastItem key={toast.id} toast={toast} onClose={() => removeToast(toast.id)} />
       ))}
@@ -24,27 +23,27 @@ function ToastItem({
   const configs = {
     success: {
       icon: CheckCircle,
-      bg: 'bg-emerald-500/10 border-emerald-500/30',
-      iconColor: 'text-emerald-400',
-      textColor: 'text-emerald-100',
+      bg: 'border-emerald-300 bg-emerald-50',
+      iconColor: 'text-emerald-600',
+      textColor: 'text-emerald-950',
     },
     error: {
       icon: AlertCircle,
-      bg: 'bg-rose-500/10 border-rose-500/30',
-      iconColor: 'text-rose-400',
-      textColor: 'text-rose-100',
+      bg: 'border-rose-300 bg-rose-50',
+      iconColor: 'text-rose-600',
+      textColor: 'text-rose-950',
     },
     warning: {
       icon: AlertTriangle,
-      bg: 'bg-amber-500/10 border-amber-500/30',
-      iconColor: 'text-amber-400',
-      textColor: 'text-amber-100',
+      bg: 'border-amber-300 bg-amber-50',
+      iconColor: 'text-amber-600',
+      textColor: 'text-amber-950',
     },
     info: {
       icon: Info,
-      bg: 'bg-indigo-500/10 border-indigo-500/30',
-      iconColor: 'text-indigo-400',
-      textColor: 'text-indigo-100',
+      bg: 'border-indigo-300 bg-indigo-50',
+      iconColor: 'text-indigo-600',
+      textColor: 'text-indigo-950',
     },
   }
 
@@ -53,14 +52,15 @@ function ToastItem({
 
   return (
     <div
+      role={toast.type === 'error' || toast.type === 'warning' ? 'alert' : 'status'}
       className={`
         pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-xl border
-        backdrop-blur-md shadow-lg animate-slide-up max-w-sm w-full ml-auto
+        shadow-lg animate-slide-up max-w-sm w-full ml-auto
         ${config.bg}
       `}
     >
       <Icon className={`w-5 h-5 flex-shrink-0 mt-0.5 ${config.iconColor}`} />
-      <p className={`text-sm flex-1 ${config.textColor}`}>{toast.message}</p>
+      <p className={`min-w-0 flex-1 break-words text-sm font-semibold ${config.textColor}`}>{toast.message}</p>
       <button
         onClick={onClose}
         className="text-slate-500 hover:text-slate-900 flex-shrink-0 ml-1"

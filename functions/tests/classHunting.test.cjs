@@ -1118,3 +1118,16 @@ test('Nhả lớp: a re-claim after release never reuses released booking ids', 
   assert.deepEqual(classHuntClaimBookingIds('hunt1', 2, 2), ['hunt1_r2_1', 'hunt1_r2_2'])
   assert.deepEqual(classHuntClaimBookingIds('hunt1', 3, 1), ['hunt1_r3_1'])
 })
+
+test('a student conflict names every clashing session and course so the operator can fix it', () => {
+  const { classHuntStudentConflictMessage } = require('../lib/classHunting.js')
+  const clash = (date) => ({ date, start: '20:00', end: '20:25', subjectName: 'VN-SINGLE-BGD-CAP1' })
+  assert.equal(
+    classHuntStudentConflictMessage([clash('2026-12-28')]),
+    'Học viên đã có lịch trùng 1 buổi: 20:00 ngày 28/12/2026 (gói VN-SINGLE-BGD-CAP1). Hãy đổi slot hoặc ngày bắt đầu rồi đăng lại.',
+  )
+  const many = classHuntStudentConflictMessage(['2026-12-28', '2027-01-04', '2027-01-11', '2027-01-18'].map(clash))
+  assert.match(many, /trùng 4 buổi/)
+  assert.match(many, /và 1 buổi khác/)
+  assert.equal(classHuntStudentConflictMessage([]), 'Học viên đã có lịch trùng một hoặc nhiều buổi được chọn.')
+})

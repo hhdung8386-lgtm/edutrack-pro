@@ -5,33 +5,19 @@ import App from './App.tsx'
 import { initLanguageFromUrl } from './stores/languageStore'
 import { isNativeApp } from './lib/nativeApp'
 import { applyHostBranding } from './lib/hostBrand'
+import { isChunkLoadError, reloadOnceForNewBuild } from './lib/chunkReload'
+import { installDomMutationGuard } from './lib/domMutationGuard'
 
 initLanguageFromUrl()
 applyHostBranding()
 
-// Handle dynamic import chunk load failures (due to new Vercel deployments changing asset hashes)
+installDomMutationGuard(Node.prototype)
+
+// Bản mới lên thì tên tệp đổi: tab cũ tải trang con sẽ lỗi → tự tải lại một lần.
 window.addEventListener('error', (e) => {
   const msg = e.message || ''
-  if (
-    msg.includes('dynamically imported module') ||
-    msg.includes('Importing a module script failed') ||
-    msg.includes('Loading chunk') ||
-    msg.includes('Failed to fetch')
-  ) {
-    const hasReloaded = sessionStorage.getItem('chunk-load-error-reload')
-    if (!hasReloaded) {
-      sessionStorage.setItem('chunk-load-error-reload', 'true')
-      window.location.reload()
-    }
-  }
+  if (isChunkLoadError(msg) || msg.includes('Failed to fetch')) reloadOnceForNewBuild()
 }, true)
-
-// Clear reload flag after successful boot to allow future retries
-if (sessionStorage.getItem('chunk-load-error-reload')) {
-  setTimeout(() => {
-    sessionStorage.removeItem('chunk-load-error-reload')
-  }, 5000)
-}
 
 if (isNativeApp()) {
   void import('./lib/nativeShell')
