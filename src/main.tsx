@@ -16,7 +16,7 @@ installDomMutationGuard(Node.prototype)
 // Bản mới lên thì tên tệp đổi: tab cũ tải trang con sẽ lỗi → tự tải lại một lần.
 window.addEventListener('error', (e) => {
   const msg = e.message || ''
-  if (isChunkLoadError(msg) || msg.includes('Failed to fetch')) reloadOnceForNewBuild()
+  if (isChunkLoadError(msg) || msg.includes('Failed to fetch')) reloadOnceForNewBuild(msg)
 }, true)
 
 if (isNativeApp()) {

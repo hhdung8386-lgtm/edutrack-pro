@@ -34,12 +34,41 @@ export function claimChunkReload(nowMs: number, store: ReloadStore): boolean {
   }
 }
 
-export function reloadOnceForNewBuild(): boolean {
+/** Các tệp /assets của chính trang này: tệp nêu trong lời báo lỗi và mọi tệp trang đã khai báo. */
+export function assetUrlsToRefresh(message: string, declaredUrls: string[], origin: string): string[] {
+  const fromMessage = message.match(/https?:\/\/[^\s"')]+/g) ?? []
+  return [...new Set([...fromMessage, ...declaredUrls])].filter((url) => url.startsWith(`${origin}/assets/`))
+}
+
+const REFRESH_TIMEOUT_MS = 8_000
+
+/**
+ * Tải lại trang bình thường vẫn dùng tệp đã lưu trong máy, kể cả khi tệp đó hỏng. Vì vậy
+ * phải xin lại từng tệp từ máy chủ (cache: 'reload' ghi đè bản đã lưu) rồi mới tải lại.
+ */
+export async function reloadWithFreshAssets(message = ''): Promise<void> {
+  try {
+    const declared = [
+      ...Array.from(document.querySelectorAll<HTMLLinkElement>('link[href]'), (link) => link.href),
+      ...Array.from(document.querySelectorAll<HTMLScriptElement>('script[src]'), (script) => script.src),
+    ]
+    const refresh = Promise.allSettled(
+      assetUrlsToRefresh(message, declared, window.location.origin)
+        .map(async (url) => { await (await fetch(url, { cache: 'reload' })).arrayBuffer() }),
+    )
+    await Promise.race([refresh, new Promise((resolve) => setTimeout(resolve, REFRESH_TIMEOUT_MS))])
+  } catch {
+    // Không làm mới được thì vẫn tải lại trang như thường.
+  }
+  window.location.reload()
+}
+
+export function reloadOnceForNewBuild(message = ''): boolean {
   try {
     if (!claimChunkReload(Date.now(), window.sessionStorage)) return false
   } catch {
     return false // trình duyệt chặn sessionStorage: để người dùng tự bấm Tải lại
   }
-  window.location.reload()
+  void reloadWithFreshAssets(message)
   return true
 }

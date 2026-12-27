@@ -1,7 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useLocation } from 'react-router-dom'
-import { isChunkLoadError, reloadOnceForNewBuild } from '@/lib/chunkReload'
+import { isChunkLoadError, reloadOnceForNewBuild, reloadWithFreshAssets } from '@/lib/chunkReload'
 import { useLanguageStore } from '@/stores/languageStore'
 
 type BoundaryProps = { children: ReactNode; resetKey: string }
@@ -22,7 +22,7 @@ class ErrorBoundary extends Component<BoundaryProps, BoundaryState> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('App render failure', error, info.componentStack)
-    if (isChunkLoadError(error)) reloadOnceForNewBuild()
+    if (isChunkLoadError(error)) reloadOnceForNewBuild(error.message)
   }
 
   render() {
@@ -47,7 +47,7 @@ class ErrorBoundary extends Component<BoundaryProps, BoundaryState> {
           <div className="mt-5 flex flex-wrap justify-center gap-3">
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={() => { void reloadWithFreshAssets(error.message) }}
               className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-bold text-white hover:bg-indigo-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />

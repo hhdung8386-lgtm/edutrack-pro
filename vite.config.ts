@@ -29,6 +29,17 @@ export default defineConfig({
   define: {
     __APP_BUILD_ID__: JSON.stringify(APP_BUILD_ID),
   },
+  build: {
+    rollupOptions: {
+      output: {
+        // Mỗi bản build một thư mục riêng. /assets được trình duyệt lưu 1 năm, nên nếu tên tệp
+        // của bản cũ quay lại, máy từng lưu nhầm phản hồi lỗi cho tên đó sẽ kẹt mãi (27/12/2026).
+        entryFileNames: `assets/${APP_BUILD_ID}/[name]-[hash].js`,
+        chunkFileNames: `assets/${APP_BUILD_ID}/[name]-[hash].js`,
+        assetFileNames: `assets/${APP_BUILD_ID}/[name]-[hash][extname]`,
+      },
+    },
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { claimChunkReload, isChunkLoadError } from '../src/lib/chunkReload.ts'
+import { assetUrlsToRefresh, claimChunkReload, isChunkLoadError } from '../src/lib/chunkReload.ts'
 import { installDomMutationGuard } from '../src/lib/domMutationGuard.ts'
 
 test('recognises missing-file errors of Chrome, Firefox and Safari, not ordinary errors', () => {
@@ -56,4 +56,24 @@ test('messages are actually mounted, and missing assets are not answered with th
   assert.equal(source.test('/assets/old.js'), false)
   assert.equal(source.test('/admin/students/fixed'), true)
   assert.equal(source.test('/'), true)
+})
+
+test('a broken file kept by the browser is fetched again, and only files of this site', () => {
+  const origin = 'https://lms.test'
+  assert.deepEqual(
+    assetUrlsToRefresh(
+      `Failed to fetch dynamically imported module: ${origin}/assets/b1/LoginPage-x.js`,
+      [`${origin}/assets/b1/eye-x.js`, `${origin}/assets/b1/LoginPage-x.js`, `${origin}/manifest.json`, 'https://other.test/assets/a.js'],
+      origin,
+    ),
+    [`${origin}/assets/b1/LoginPage-x.js`, `${origin}/assets/b1/eye-x.js`],
+  )
+  assert.deepEqual(assetUrlsToRefresh('Importing a module script failed.', [], origin), [])
+})
+
+test('every build keeps its files in its own folder so an old file name never comes back', () => {
+  const config = readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8')
+  for (const key of ['entryFileNames', 'chunkFileNames', 'assetFileNames']) {
+    assert.ok(config.includes(`${key}: \`assets/\${APP_BUILD_ID}/`), key)
+  }
 })
