@@ -112,3 +112,17 @@ test('pilot thiếu magic link phải fail closed thay vì dùng link legacy', (
 test('không tạo email rỗng', () => {
   assert.throws(() => buildReminderEmail([], student, 'trước khoảng 30 phút'), /without bookings/)
 })
+
+test('nút Xem lịch sử buổi học mở đúng mục lịch sử, link huỷ lịch vẫn vào trang chính', () => {
+  const booking = {
+    id: 'history', studentId: 'student-1', studentCode: 'HSABC123', requestedDate: '2026-08-14',
+    requestedStart: '14:00', requestedEnd: '14:25', teacherName: 'Gia sư A', subjectId: 'english', subjectName: 'Tiếng Anh',
+  }
+  const email = buildReminderEmail([booking], student, 'trước khoảng 12 giờ')
+  assert.match(email.html, /href="https:\/\/www\.123english\.edu\.vn\/parent\?code=HSABC123&amp;tab=history"[^>]*>Xem lịch sử buổi học</)
+  assert.match(email.html, /href="https:\/\/www\.123english\.edu\.vn\/parent\?code=HSABC123"[^>]*>123english\.edu\.vn</)
+  assert.match(email.text, /Xem lịch sử buổi học: https:\/\/www\.123english\.edu\.vn\/parent\?code=HSABC123&tab=history/)
+  assert.doesNotMatch(email.html + email.text, /quản lý lịch học/i)
+  const noCode = buildReminderEmail([{ ...booking, studentCode: '', studentId: '' }], {}, 'trước khoảng 12 giờ')
+  assert.match(noCode.text, /\/parent\?tab=history/)
+})

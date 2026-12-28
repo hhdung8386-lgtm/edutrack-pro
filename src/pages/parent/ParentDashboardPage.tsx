@@ -762,6 +762,11 @@ function TeacherProfileContent({ teacher, availability, availabilityLoading, boo
 
 type ParentTab = 'profile' | 'rewards' | 'booking' | 'topup' | 'history'
 
+/** Nút "Xem lịch sử buổi học" trong email nhắc lịch mở /parent?code=...&tab=history. */
+function initialParentTab(): ParentTab {
+  return new URLSearchParams(window.location.search).get('tab') === 'history' ? 'history' : 'profile'
+}
+
 const DAY_LABELS_VI = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7']
 const DAY_LABELS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const DAY_FULL_VI = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
@@ -1300,7 +1305,7 @@ function ParentView({ student, lessons, bookings, onBack, onBookingCancelled, on
   const { lang, setLang } = useLanguageStore()
   const genericTeacherLabel = lang === 'vi' ? 'Gia sư' : 'Teacher'
   const navigate = useNavigate()
-  const [tab, setTab] = useState<ParentTab>('profile')
+  const [tab, setTab] = useState<ParentTab>(initialParentTab)
   const [viewImage, setViewImage] = useState<string | null>(null)
   const [selectedParentBooking, setSelectedParentBooking] = useState<BookingRequest | null>(null)
   const [detailLesson, setDetailLesson] = useState<Lesson | null>(null)

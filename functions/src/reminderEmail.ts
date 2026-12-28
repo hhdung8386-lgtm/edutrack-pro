@@ -200,6 +200,8 @@ export function buildReminderEmail(
   const manageURL = rawStudentCode === FALLBACK_VALUE
     ? PARENT_PORTAL_URL
     : `${PARENT_PORTAL_URL}?code=${encodeURIComponent(rawStudentCode)}`
+  // Mở thẳng mục Lịch sử buổi học; link huỷ lịch ở phần Lưu ý vẫn vào trang chính.
+  const historyURL = `${manageURL}${manageURL.includes('?') ? '&' : '?'}tab=history`
   const classroomURLs = uniqueValues(slots.map((slot) => slot.classroomURL))
   const curriculumURLs = uniqueValues(slots.map((slot) => slot.curriculumURL))
   const hasPerSlotClassrooms = slots.some((slot) => slot.privateClassroom) || classroomURLs.length > 1
@@ -238,7 +240,7 @@ Thời gian: ${rawTimes || FALLBACK_VALUE}
 Chi tiết lịch học:
 ${textSlotDetails(slots, hasDifferentCurricula, hasPerSlotClassrooms)}
 
-${primaryClassroomURL ? `Phòng học: ${primaryClassroomURL}\n` : ''}${primaryCurriculumURL ? `Giáo trình: ${primaryCurriculumURL}\n` : ''}Quản lý lịch học: ${manageURL}
+${primaryClassroomURL ? `Phòng học: ${primaryClassroomURL}\n` : ''}${primaryCurriculumURL ? `Giáo trình: ${primaryCurriculumURL}\n` : ''}Xem lịch sử buổi học: ${historyURL}
 
 Quý Học viên vui lòng xem trước nội dung bài học và hoàn thành các bài tập được giao (nếu có) trước khi tham gia lớp để đảm bảo hiệu quả học tập.
 
@@ -303,7 +305,7 @@ Lưu ý: Trường hợp không thể tham gia buổi học, Quý Học viên vu
                 <p style="margin:24px 0 16px;color:#26384a;font-size:15px;line-height:1.75">Quý Học viên vui lòng xem trước nội dung bài học và hoàn thành các bài tập được giao (nếu có) trước khi tham gia lớp để đảm bảo hiệu quả học tập.</p>
                 <p style="margin:0 0 22px;color:#26384a;font-size:15px;line-height:1.75">Kính chúc Quý Học viên có một buổi học hiệu quả và nhiều tiến bộ.</p>
 
-                <div style="margin:0 0 24px">${classroomButton} ${curriculumButton} <a class="email-action" href="${escapeHtml(manageURL)}" style="display:inline-block;margin:0 0 10px;padding:13px 20px;border-radius:10px;background:#14213d;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none">Xem và quản lý lịch học</a></div>
+                <div style="margin:0 0 24px">${classroomButton} ${curriculumButton} <a class="email-action" href="${escapeHtml(historyURL)}" style="display:inline-block;margin:0 0 10px;padding:13px 20px;border-radius:10px;background:#14213d;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none">Xem lịch sử buổi học</a></div>
 
                 <p style="margin:0;color:#26384a;font-size:15px;line-height:1.65">Trân trọng,<br><strong>123English</strong><br><em>Bộ phận Học vụ</em></p>
               </td>
