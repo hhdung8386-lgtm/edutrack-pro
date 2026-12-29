@@ -22,6 +22,7 @@ import { selectTeacherMobilePrimaryItems } from '@/components/layout/teacherNavi
 import { FreeTalkContext } from '@/features/freetalk/FreeTalkContext'
 import { ActiveCallBar, IncomingCallDialog } from '@/features/freetalk/FreeTalkCallLayer'
 import { FreeTalkToggle } from '@/features/freetalk/FreeTalkToggle'
+import { VideoServiceNotice } from '@/features/freetalk/VideoServiceNotice'
 import { saveFreeTalkPresence } from '@/features/freetalk/freeTalkApi'
 import { useFreeTalk } from '@/features/freetalk/useFreeTalk'
 
@@ -418,6 +419,7 @@ export function TeacherLayout() {
         <div className="pt-[84px] pb-20 px-4 py-6 sm:px-6 lg:pb-6 lg:pt-6">
           {/* Class Hunting shows its own feature announcement in this spot. */}
           {location.pathname !== '/teacher/class-hunting' && <ZaloUrgentNotice lang={lang} />}
+          <VideoServiceNotice />
           <ActiveCallBar />
           {profileMissingCount !== null && profileMissingCount > 0 && (
             <div className="mx-auto mb-4 max-w-4xl rounded-2xl border-2 border-rose-300 bg-rose-50 px-4 py-3 text-rose-950 shadow-sm">
